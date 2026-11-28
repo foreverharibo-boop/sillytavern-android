@@ -95,6 +95,16 @@ class SaveFileDialog(
             }
         }.apply { isFillViewport = false; addView(card) }
         setContentView(scroll)
+        // Configure before Dialog.show() attaches the window, not in its posted
+        // onShow callback: otherwise the initial frame can use the theme's bounds.
+        window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(minOf(dp(360), context.resources.displayMetrics.widthPixels - dp(32)), -2)
+            setGravity(Gravity.CENTER)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+            setWindowAnimations(0)
+            setDimAmount(.3f)
+        }
         // Keep the keyboard closed until the user explicitly edits the name.
         card.isFocusableInTouchMode = true; card.requestFocus()
         setOnCancelListener { bridge.discard() }
@@ -102,13 +112,6 @@ class SaveFileDialog(
             preview.setImageDrawable(null); bitmap?.recycle(); bitmap = null
         }
         setOnShowListener {
-            window?.apply {
-                setBackgroundDrawableResource(android.R.color.transparent)
-                setLayout(minOf(dp(360), context.resources.displayMetrics.widthPixels - dp(32)), -2)
-                setGravity(Gravity.CENTER)
-                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-                setDimAmount(.3f)
-            }
             if (isImage) bridge.preview(item) { image ->
                 if (isShowing && !activity.isDestroyed) {
                     if (image != null) { bitmap = image; preview.setImageBitmap(image) }
