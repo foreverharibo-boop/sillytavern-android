@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         session.listener = { updateUi() }
         session.filePicker = { cb, params -> openFilePicker(cb, params) }
         session.downloads.imageMenu = { url -> showImageMenu(url) }
-        if (session.prefs.getBoolean("configured", false) && !session.rendererGone) attachWeb()
+        if (!handleRestartLaunch(savedInstanceState != null) && session.prefs.getBoolean("configured", false) && !session.rendererGone) attachWeb()
         updateUi()
     }
     private fun showImageMenu(url: String) {
@@ -215,8 +215,18 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        session.log("기존 화면으로 알림/실행 복귀 · 재로드 없음")
+        if (!handleRestartLaunch()) session.log("기존 화면으로 알림/실행 복귀 · 재로드 없음")
         updateUi()
+    }
+    private fun handleRestartLaunch(restored: Boolean = false): Boolean {
+        val requested = intent.getBooleanExtra("refresh_after_restart", false)
+        // Consume once; a normal resume or activity recreation must not reload again.
+        intent.removeExtra("refresh_after_restart")
+        if (!requested || restored || !session.prefs.getBoolean("configured", false)) return false
+        session.reload(this)
+        attachWeb()
+        session.log("서버 재시작 명령으로 실행 · 웹 화면 새로고침")
+        return true
     }
     override fun onDestroy() {
         // Keep the challenge, but discard entered text and the old Activity's UI.
