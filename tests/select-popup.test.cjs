@@ -1,0 +1,58 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium}=require('playwright');
+const code=fs.readFileSync(__dirname+'/../app/src/main/assets/select-popup.js','utf8');
+let browser;
+test.before(async()=>{browser=await chromium.launch({executablePath:process.env.POPUP_CHROMIUM || undefined,headless:true,args:['--no-sandbox']});});
+test.after(async()=>{await browser?.close();});
+async function fixture(content, dark=false, mobile=true){
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:mobile,isMobile:mobile});
+ const page=await context.newPage();page.setDefaultTimeout(5000);
+ await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--SmartThemeBodyColor:${dark?'rgb(238,238,238)':'rgb(30,40,30)'}}body{font:16px sans-serif;padding:20px;background:${dark?'#18201a':'#eaf0e4'}}select{width:300px;height:42px}textarea{display:block;height:100px;width:300px}</style>${content}`);
+ await page.evaluate(code);return {context,page};
+}
+test('compact mobile layout, filtering preserves original option index and emits input/change once',async()=>{
+ const {context,page}=await fixture(`<label for="s">시뮬레이션</label><select id="s">${Array.from({length:25},(_,i)=>`<option value="v${i}">${i===0?'{{user}}가 {{char}}를 화나게 한 횟수와 예시':i===9?'인스타 라이브 켜놓고 잠깐 애 좀 봐주세요 하고 사라지기':'시뮬레이션 '+i}</option>`).join('')}</select>`);
+ await page.evaluate(()=>{window.events=[];for(const type of ['input','change'])document.querySelector('select').addEventListener(type,e=>events.push(e.type));});
+ await page.locator('#s').tap();await page.locator('dialog').waitFor({state:'visible'});
+ const box=await page.locator('dialog').boundingBox();assert.ok(box.width<=358.5);assert.ok(box.height<=844*.69);
+ assert.equal(await page.locator('.option').first().evaluate(e=>getComputedStyle(e).fontSize),'14px');
+ if(process.env.POPUP_SCREENSHOT_DIR) await page.screenshot({path:process.env.POPUP_SCREENSHOT_DIR+'/select-popup-light.png'});
+ await page.locator('input[type=search]').fill('라이브');assert.equal(await page.locator('.option').count(),1);
+ await page.locator('.option').click();assert.equal(await page.locator('#s').inputValue(),'v9');
+ assert.deepEqual(await page.evaluate(()=>events),['input','change']);await context.close();
+});
+test('disabled options/groups, duplicate values, and literal markup labels are safe',async()=>{
+ const {context,page}=await fixture('<select id="s"><option>A</option><optgroup label="잠김" disabled><option>disabled group</option></optgroup><option disabled>disabled item</option><option value="same">first</option><option value="same">&lt;img src=x onerror=alert(1)&gt;</option></select>');
+ await page.locator('#s').tap();assert.equal(await page.locator('.option:disabled').count(),2);
+ assert.equal(await page.locator('dialog img').count(),0);
+ await page.locator('dialog').getByRole('option',{name:'<img src=x onerror=alert(1)>'}).click();
+ assert.equal(await page.locator('#s').evaluate(e=>e.selectedIndex),4);await context.close();
+});
+test('cancel/back leaves value unchanged, repeated injection and reopen work',async()=>{
+ const {context,page}=await fixture('<select id="s"><option>A</option><option>B</option></select>');
+ await page.evaluate(code);await page.locator('#s').tap();
+ assert.equal(await page.locator('dialog').count(),1);
+ assert.equal(await page.evaluate(()=>window.__sillyFlightSelectPopupV1.closeIfOpen()),true);
+ assert.equal(await page.locator('#s').inputValue(),'A');await page.locator('#s').tap();
+ await page.keyboard.press('Escape');await page.locator('dialog').waitFor({state:'hidden'});
+ await page.locator('#s').tap();await page.locator('dialog').getByRole('option',{name:'B',exact:true}).click();
+ assert.equal(await page.locator('#s').inputValue(),'B');await context.close();
+});
+test('multi-select and listboxes stay native; text selection and text editing remain available',async()=>{
+ const {context,page}=await fixture('<p id="text">Select this text normally</p><textarea>Editable words</textarea><select multiple id="m"><option>A</option><option>B</option></select><select size="3" id="l"><option>A</option><option>B</option></select>',false,false);
+ await page.locator('#text').dblclick({position:{x:18,y:9}});assert.ok(await page.evaluate(()=>getSelection().toString().length>0));
+ await page.locator('textarea').fill('New input');assert.equal(await page.locator('textarea').inputValue(),'New input');
+ await page.locator('#m').click();await page.locator('#l').click();assert.equal(await page.locator('dialog[open]').count(),0);await context.close();
+});
+test('dark mode, live option changes and keyboard choice remain usable',async()=>{
+ const {context,page}=await fixture('<label for="s">선택</label><select id="s"><option>A</option><option>B</option></select>',true);
+ await page.locator('#s').focus();await page.keyboard.press('ArrowDown');await page.locator('dialog').waitFor({state:'visible'});
+ assert.equal(await page.locator('dialog').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(34, 39, 36)');
+ if(process.env.POPUP_SCREENSHOT_DIR) await page.screenshot({path:process.env.POPUP_SCREENSHOT_DIR+'/select-popup-dark.png'});
+ await page.evaluate(()=>document.querySelector('#s').add(new Option('C','c')));
+ await page.locator('dialog').getByRole('option',{name:'C',exact:true}).waitFor();
+ await page.locator('dialog').getByRole('option',{name:'B',exact:true}).focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ assert.equal(await page.locator('#s').inputValue(),'c');await context.close();
+});

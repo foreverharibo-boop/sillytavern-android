@@ -1,0 +1,71 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const code = fs.readFileSync(__dirname + '/../app/src/main/assets/reply-alerts.js', 'utf8');
+function hash(text) { let h=0x811c9dc5; for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),0x01000193);return (h>>>0).toString(36); }
+function harness(initial=[],late=false) {
+ const messages=[], handlers={}, listeners={}, intervals=[];
+ const ctx={chat:initial,event_types:{MESSAGE_RECEIVED:'received',CHARACTER_MESSAGE_RENDERED:'rendered',CHAT_CHANGED:'changed'},eventSource:{on:(name,fn)=>(handlers[name]??=[]).push(fn)}};
+ const window={addEventListener:(name,fn)=>listeners[name]=fn};window.top=window;
+ if(!late)window.SillyTavern={getContext:()=>ctx};
+ const sandbox={window,setInterval:fn=>intervals.push(fn),nativeToken:'token',Map,Number,String,Math,Array,JSON};
+ const run=()=>vm.runInNewContext(code,sandbox);run();
+ const emit=(name,...args)=>(handlers[name]||[]).forEach(fn=>fn(...args));
+ const connect=()=>listeners.message({data:sandbox.nativeToken,ports:[{start(){},close(){},postMessage:s=>messages.push(JSON.parse(s))}]});
+ const tick=()=>intervals.forEach(fn=>fn());
+ const add=(mes='new private reply')=>{const id=ctx.chat.length;ctx.chat.push({mes,is_user:false,swipe_id:0,swipes:[mes],extra:{}});emit('received',id,'normal');return id;};
+ const translated=(id,text='private translated reply',overrides={})=>{const m=ctx.chat[id];const source=m.swipes?.[m.swipe_id]??m.mes;m.extra={display_text:text,verba_current_translation:{translation:text,sourceHash:hash(source),swipeId:m.swipe_id,...overrides}};};
+ const events=()=>messages.filter(m=>m.kind!=='ready');
+ return {ctx,window,handlers,intervals,sandbox,run,emit,connect,tick,add,translated,events};
+}
+test('reply and verified Verba application are separate, once each, without message content',()=>{
+ const h=harness();h.connect();const id=h.add();
+ assert.deepEqual(h.events().map(x=>x.kind),['reply']);h.tick();h.emit('rendered',id);assert.equal(h.events().length,1);
+ h.translated(id);h.tick();h.tick();h.emit('received',id,'normal');
+ assert.deepEqual(h.events().map(x=>x.kind),['reply','translation']);
+ assert.equal(h.events()[0].key,h.events()[1].key);
+ assert.ok(!JSON.stringify(h.events()).includes('private'));
+});
+test('opening old chats and first greetings produces no alerts',()=>{
+ const h=harness([{mes:'old',is_user:false,extra:{}}]);h.connect();h.emit('received',0,'normal');
+ h.ctx.chat.push({mes:'hello'});h.emit('received',1,'first_message');h.tick();assert.equal(h.events().length,0);
+ h.ctx.chat=[{mes:'another old chat'}];h.emit('changed');h.emit('received',0,'normal');h.tick();assert.equal(h.events().length,0);
+});
+test('ignores user/system/quiet/impersonation and malformed event ids',()=>{
+ const h=harness();h.connect();
+ for(const m of [{mes:'user',is_user:true},{mes:'system',is_system:true},{mes:''}]){h.ctx.chat.push(m);h.emit('received',h.ctx.chat.length-1,'normal');}
+ h.ctx.chat.push({mes:'hidden'});for(const t of ['quiet','impersonate'])h.emit('received',3,t);
+ for(const id of [-1,'3',{},Infinity])h.emit('received',id,'normal');assert.equal(h.events().length,0);
+});
+test('old translation, blank result, or display text alone is not completion',()=>{
+ const h=harness();h.connect();const id=h.add();h.ctx.chat[id].extra.display_text='something';h.tick();
+ h.translated(id,'old',{sourceHash:hash('different source')});h.tick();h.translated(id,'   ');h.tick();
+ h.translated(id,'valid');h.ctx.chat[id].extra.display_text='not applied';h.tick();assert.equal(h.events().length,1);
+ h.ctx.chat[id].extra.display_text='valid';h.tick();assert.equal(h.events().length,2);
+});
+test('swipe change discards old pending translation and new generated swipe gets new alerts',()=>{
+ const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
+ m.swipes.push('new swipe');m.swipe_id=1;h.translated(id);h.tick();assert.equal(h.events().length,1);
+ h.emit('received',id,'swipe');assert.deepEqual(h.events().map(x=>x.kind),['reply','reply','translation']);
+});
+test('source cleanup waits for matching final translation, and missing swipe is ignored',()=>{
+ const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
+ h.translated(id);m.swipes[0]='cleaned source';h.tick();assert.equal(h.events().length,1);
+ h.translated(id);h.tick();assert.equal(h.events().length,2);
+ m.swipe_id=9;h.emit('received',id,'swipe');assert.equal(h.events().length,2);
+});
+test('changing chat drops pending old translation and never alerts restored history',()=>{
+ const h=harness();h.connect();const id=h.add();const old=h.ctx.chat;h.ctx.chat=[];h.emit('changed');
+ old[id].extra={display_text:'done',verba_current_translation:{sourceHash:hash(old[id].mes),translation:'done',swipeId:0}};
+ h.tick();h.ctx.chat=old;h.emit('changed');h.tick();assert.equal(h.events().length,1);
+});
+test('late ST context, channel handshake, and reinjection do not multiply handlers or alerts',()=>{
+ const h=harness([],true);h.window.SillyTavern={getContext:()=>h.ctx};h.tick();h.add();assert.equal(h.events().length,0);
+ h.connect();assert.equal(h.events().length,1);h.run();h.connect();h.tick();
+ assert.equal(h.intervals.length,1);assert.equal(h.handlers.received.length,1);assert.equal(h.events().length,1);
+});
+test('accepts a verified record kept in the current swipe metadata',()=>{
+ const h=harness();h.connect();const id=h.add();h.translated(id);
+ const m=h.ctx.chat[id];m.swipe_info=[{extra:m.extra}];m.extra={};h.tick();assert.equal(h.events().length,2);
+});

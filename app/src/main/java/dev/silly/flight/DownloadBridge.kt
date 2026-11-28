@@ -1,0 +1,153 @@
+package dev.silly.flight
+
+import android.app.Application
+import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.provider.DocumentsContract
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
+import android.webkit.WebView
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+class DownloadBridge(private val app: Application, private val session: WebSession) {
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Handler(HandlerThread("file-save").apply { start() }.looper)
+    private val directory = File(app.cacheDir, "downloads")
+    private val transfer = DownloadTransfer(directory)
+    private var port: WebMessagePort? = null
+    private var token: String? = null
+    private var load = -1
+    var ready: DownloadTransfer.Ready? = null
+        private set
+    var pickerOpen = false
+    private var writing = false
+    var imageMenu: ((String) -> Unit)? = null
+    private var timeout: Runnable? = null
+    init { worker.post { directory.listFiles()?.forEach { it.delete() } } }
+
+    fun close() {
+        timeout?.let(main::removeCallbacks); timeout = null
+        try { port?.close() } catch (_: RuntimeException) { }
+        port = null; token = null; load = -1
+        worker.post { transfer.cancel() }
+    }
+    fun install(web: WebView, page: Int) {
+        if (load == page && port != null) return
+        close()
+        val key = UUID.randomUUID().toString(); token = key; load = page
+        val script = app.assets.open("downloads.js").bufferedReader().use { it.readText() }
+        web.evaluateJavascript("(function(nativeToken){\n$script\n})(${JSONObject.quote(key)});") {
+            if (!valid(web, key, page)) return@evaluateJavascript
+            try {
+                val channels = web.createWebMessageChannel(); port = channels[0]
+                channels[0].setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+                    override fun onMessage(source: WebMessagePort, message: WebMessage?) {
+                        if (source !== port || !valid(web,key,page)) return
+                        val raw = message?.data ?: return
+                        if (raw.length > 70000) return
+                        val event = try { JSONObject(raw) } catch (_: Exception) { return }
+                        if (event.optInt("v") != 1 || event.optString("token") != key) return
+                        val req = event.optString("req").take(40)
+                        fun reply(error: String? = null) {
+                            if (source !== port || !valid(web,key,page)) return
+                            val result = JSONObject().put("req",req).put("ok",error == null)
+                            if (error != null) result.put("error",error)
+                            try { source.postMessage(WebMessage(result.toString())) } catch (_: RuntimeException) { }
+                        }
+                        val kind = event.optString("kind")
+                        if (kind == "image") {
+                            if (session.foreground && imageMenu != null) { imageMenu?.invoke(""); reply() }
+                            else reply("앱을 연 상태에서 다시 눌러 줘.")
+                            return
+                        }
+                        if (kind !in setOf("begin","chunk","end","cancel")) return
+                        if (kind == "begin" && (!session.foreground || ready != null || writing || pickerOpen)) {
+                            reply("앞의 저장 창을 닫고 앱에서 다시 눌러 줘."); return
+                        }
+                        timeout?.let(main::removeCallbacks)
+                        timeout = Runnable { worker.post { transfer.cancel() } }.also { main.postDelayed(it, 65000) }
+                        worker.post {
+                            val id = event.optString("id")
+                            try {
+                                when (kind) {
+                                    "begin" -> transfer.begin(id,event.optLong("size",-1),event.optString("name"),event.optString("mime"))
+                                    "chunk" -> transfer.append(id,event.optInt("seq",-1),event.optString("data"))
+                                    "cancel" -> if (id == transfer.id) transfer.cancel()
+                                    "end" -> {
+                                        val completed = transfer.finish(id)
+                                        main.post {
+                                            if (!valid(web,key,page)) { completed.file.delete(); return@post }
+                                            timeout?.let(main::removeCallbacks); timeout = null
+                                            ready = completed; reply(); session.changed()
+                                        }
+                                        return@post
+                                    }
+                                }
+                                main.post { reply() }
+                            } catch (_: Exception) {
+                                if (transfer.id == id) transfer.cancel()
+                                main.post { reply("파일 저장 준비에 실패했어. 용량과 저장 공간을 확인해 줘.") }
+                            }
+                        }
+                    }
+                })
+                web.postWebMessage(WebMessage(key,arrayOf(channels[1])),Uri.parse(UrlRules.origin(session.target)))
+            } catch (_: RuntimeException) { close(); toast("다운로드 연결에 실패했어. 메뉴에서 다시 연결해 줘.") }
+        }
+    }
+    private fun valid(web: WebView, key: String, page: Int) = token == key && load == page &&
+        web === session.webView && page == session.pageLoads && UrlRules.sameOrigin(web.url,session.target)
+    private fun safeUrl(url: String): Boolean {
+        if (url.length > 68000) return false
+        val uri = Uri.parse(url)
+        return uri.scheme in setOf("http","https","blob","data") && uri.userInfo == null
+    }
+    fun showImageMenu(fallback: String) {
+        val web = session.webView ?: return
+        if (!session.foreground || !UrlRules.sameOrigin(web.url,session.target)) return
+        web.evaluateJavascript("Boolean(window.__sillyFlightDownloadsV1?.imageMenu())") {
+            if (it != "true" && safeUrl(fallback)) imageMenu?.invoke(fallback)
+        }
+    }
+    fun saveSelectedImage() {
+        val web = session.webView ?: return
+        if (session.foreground && UrlRules.sameOrigin(web.url,session.target))
+            web.evaluateJavascript("window.__sillyFlightDownloadsV1?.saveSelected()",null)
+    }
+    fun request(url: String, name: String = "", imageOnly: Boolean = false) {
+        val web = session.webView ?: return
+        if (!session.foreground || !UrlRules.sameOrigin(web.url,session.target) || !safeUrl(url)) return
+        web.evaluateJavascript("Boolean(window.__sillyFlightDownloadsV1 && (window.__sillyFlightDownloadsV1.save(${JSONObject.quote(url)},${JSONObject.quote(name)},$imageOnly),true))") {
+            if (it != "true") toast("저장 기능 연결을 기다린 뒤 다시 눌러 줘.")
+        }
+    }
+    fun complete(uri: Uri?) {
+        pickerOpen = false
+        val item = ready ?: return
+        ready = null
+        if (uri == null) { worker.post { item.file.delete() }; toast("저장을 취소했어."); return }
+        writing = true
+        worker.post {
+            val success = try {
+                require(uri.scheme == "content")
+                app.contentResolver.openOutputStream(uri,"w").use { output ->
+                    requireNotNull(output); item.file.inputStream().use { it.copyTo(output) }
+                }
+                true
+            } catch (_: Exception) {
+                try { DocumentsContract.deleteDocument(app.contentResolver,uri) } catch (_: Exception) { }
+                false
+            } finally { item.file.delete() }
+            main.post {
+                writing = false
+                toast(if (success) "저장했어! 선택한 폴더에서 확인해 줘." else "저장하지 못했어. 저장 공간이나 폴더 권한을 확인해 줘.")
+            }
+        }
+    }
+    private fun toast(message: String) { Toast.makeText(app,message,Toast.LENGTH_LONG).show() }
+}

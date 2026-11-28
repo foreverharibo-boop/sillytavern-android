@@ -1,2 +1,64 @@
-# sillytavern-android
-Personal Android WebView app for SillyTavern. Source archive only; unofficial and not an APK distribution project.
+# SillyTavern Android
+
+개인용 Android WebView 앱의 소스 보관 저장소입니다. **공식 SillyTavern 앱이 아니며, APK 배포를 위한 저장소가 아닙니다.**
+
+터먹스 등에서 별도로 실행 중인 SillyTavern 서버에 연결합니다. 이 앱에 SillyTavern 서버 자체가 포함되지는 않습니다.
+
+## 기능
+
+- 서버 주소 연결과 HTTP Basic 로그인 정보 암호화 저장
+- 하나의 WebView를 재사용해 앱 복귀 시 불필요한 새로고침 방지
+- 사용자가 켜고 끄는 백그라운드 유지 모드와 켜짐 설정 저장
+- 새 답장 및 지원되는 Verba 번역 적용 알림
+- 이미지/파일 저장, 검색 가능한 선택 팝업
+- 간결한 상단바와 하단 설정 카드
+
+현재 소스 버전: **0.1.15-test** (`versionCode 16`).
+
+## 개발 환경
+
+- Android Studio 또는 JDK 17 이상
+- Android SDK Platform 35 / Build Tools 35.0.0
+- Gradle 8.11.1 / Android Gradle Plugin 8.9.2 / Kotlin 2.1.20
+- 최소 Android 8.0(API 26), target API 35
+
+`local.properties`에 로컬 SDK 경로를 지정하거나 Android Studio에서 SDK를 설정합니다.
+
+```sh
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+```
+
+APK 출력: `app/build/outputs/apk/debug/app-debug.apk`.
+
+공개 소스에는 개인 서명키가 없습니다. 빌드하면 각 개발 환경의 기본 debug 키를 사용하므로, 다른 키로 서명된 기존 앱 위에 업데이트 설치할 수 없습니다. 기존 개인 설치본의 업데이트에는 그 설치본과 동일한 비공개 서명키가 필요합니다.
+
+## 웹 스크립트 테스트
+
+Node.js와 Playwright가 필요합니다.
+
+```sh
+npm install --no-save playwright
+npx playwright install chromium
+node --test tests/*.test.cjs
+```
+
+기존 Chromium을 사용하려면 `POPUP_CHROMIUM` 환경 변수에 실행 파일 경로를 지정합니다.
+
+## 동작 범위
+
+백그라운드 모드는 foreground service와 wake lock, WebView 가시성 보완을 사용합니다. Android의 강제 종료·프로세스/렌더러 종료·기기 절전 정책을 무력화하지 않으며 중단된 생성/번역 요청을 재전송하지 않습니다. 한 번 켠 설정은 직접 끌 때까지 기억하고 앱을 다시 전면으로 열 때 재개합니다. 휴대폰 재부팅 후 자동 실행 기능은 없습니다.
+
+알림은 새 답장 및 지원되는 Verba 최종 번역 메타데이터를 관찰합니다. 확장 버전이나 저장 형식이 달라지면 호환성 확인이 필요합니다. 다운로드는 한 번에 하나, 최대 64MiB이며 외부 사이트의 CORS 제한을 우회하지 않습니다.
+
+앱 데이터·로그인 정보·API 키·서명키·APK는 이 저장소에 포함하지 않습니다. 개인정보나 인증정보를 이슈에 첨부하지 마세요.
+
+## 검증
+
+공개용 서명 설정으로 Debug 빌드, JVM 테스트 40개, Android Lint를 확인합니다. 실제 기기의 백그라운드 동작과 UI는 별도 확인이 필요합니다. 웹 스크립트에는 Node/Chromium 테스트 23개가 포함되어 있습니다.
+
+## 관련 프로젝트와 고지
+
+- [SillyTavern](https://github.com/SillyTavern/SillyTavern)
+- 의존성 고지: [third-party-notices.txt](app/src/main/assets/third-party-notices.txt)
+
+Gradle Wrapper 파일의 저작권/라이선스 표기는 원본 파일에 유지합니다. 저장소 공개가 추가적인 재배포 라이선스 부여를 뜻하지는 않습니다.
