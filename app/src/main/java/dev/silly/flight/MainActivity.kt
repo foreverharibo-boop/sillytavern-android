@@ -382,6 +382,9 @@ class MainActivity : Activity() {
                 .setPositiveButton("새로고침") { _, _ -> session.reload(this); attachWeb() }
                 .setNegativeButton("취소", null).show()
         })
+        card.addView(settingRow(R.drawable.ic_bell, "알림 문구", "답장 알림 · 번역 알림") {
+            dialog.dismiss(); showNotificationMessages()
+        })
         card.addView(settingRow(R.drawable.ic_bell, "알림 · 배터리") {
             dialog.dismiss(); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
@@ -425,6 +428,54 @@ class MainActivity : Activity() {
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(.25f)
         }
+    }
+    private fun showNotificationMessages() {
+        val messages = NotificationMessages(session.prefs)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(12))
+        }
+        form.addView(TextView(this).apply {
+            text = "위에는 캐릭터 이름, 아래에는 저장한 문구가 표시돼.\n빈칸으로 저장하면 기본 문구를 사용해."
+            textSize = 13f; setTextColor(muted)
+            setPadding(0, 0, 0, dp(12))
+        })
+        fun messageField(label: String, value: String): EditText {
+            val labelView = TextView(this).apply {
+                text = label; textSize = 14f; setTextColor(ink)
+                setPadding(0, dp(12), 0, dp(4))
+            }
+            form.addView(labelView)
+            val field = EditText(this).apply {
+                id = View.generateViewId()
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 2; maxLines = 4; gravity = Gravity.TOP or Gravity.START
+                textSize = 15f; setTextColor(ink); setText(value)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = surface(Color.rgb(245, 247, 250), 12f)
+            }
+            labelView.labelFor = field.id
+            form.addView(field, LinearLayout.LayoutParams(-1, -2))
+            return field
+        }
+        val reply = messageField("답장 알림", messages.reply)
+        val translation = messageField("번역 알림", messages.translation)
+        val dialog = AlertDialog.Builder(this).setTitle("알림 문구")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("저장") { _, _ ->
+                messages.save(reply.text.toString(), translation.text.toString())
+                toast("저장했어. 다음 알림부터 적용돼.")
+            }
+            .setNegativeButton("취소", null)
+            .setNeutralButton("기본 문구", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                reply.setText(NotificationMessages.DEFAULT_REPLY)
+                translation.setText(NotificationMessages.DEFAULT_TRANSLATION)
+            }
+        }
+        dialog.show()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
     private fun showAddress() {
         if (session.active || session.keepAliveChoice.starting) { toast("유지 모드를 끈 다음 주소를 바꿔 줘."); return }

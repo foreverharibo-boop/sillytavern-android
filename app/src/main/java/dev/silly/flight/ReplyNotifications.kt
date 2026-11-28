@@ -9,6 +9,7 @@ import android.os.Build
 
 class ReplyNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
+    private val messages = NotificationMessages(context.getSharedPreferences("flight", Context.MODE_PRIVATE))
     init {
         manager.createNotificationChannel(NotificationChannel(REPLY_CHANNEL, "답장 도착", NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(NotificationChannel(TRANSLATION_CHANNEL, "베르바 번역 완료", NotificationManager.IMPORTANCE_HIGH))
@@ -24,10 +25,12 @@ class ReplyNotifications(private val context: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, 100, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val title = senderName.replace(Regex("[\\p{Cc}\\p{Cf}]"), " ").trim().take(80).ifBlank { "SillyTavern" }
+        val body = messages.body(kind)
         val notification = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(if (translated) "다 됐어. 이제 읽어봐." else "답장했어. 뭐 해? 얼른 와.")
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
