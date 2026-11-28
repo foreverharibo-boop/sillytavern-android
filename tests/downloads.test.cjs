@@ -31,6 +31,21 @@ async function fixture(){
 }
 async function finished(page){await page.waitForFunction(()=>messages.some(x=>x.kind==='end'));return page.evaluate(()=>messages);}
 function bytes(messages){return Buffer.concat(messages.filter(x=>x.kind==='chunk').map(x=>Buffer.from(x.data,'base64')));}
+for (const [name,type,body] of [
+ ['신 대화.jsonl','application/octet-stream','{"name":"신","mes":"안녕 💗"}\n{"mes":"다음 대화"}\n'],
+ ['기억 로어북.json','application/json',JSON.stringify({entries:{0:{content:'기억 🐹',keys:['신']}}})]
+]) test(`export ${name} uses the same save flow and preserves all bytes`,async()=>{
+ const page=await fixture();
+ await page.evaluate(({name,type,body})=>{
+  const url=URL.createObjectURL(new Blob([body],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);
+ },{name,type,body});
+ const messages=await finished(page);
+ assert.equal(messages[0].name,name);assert.equal(messages[0].mime,type);
+ assert.deepEqual(bytes(messages),Buffer.from(body));
+ await page.waitForFunction(()=>!document.getElementById('__flight_download_notice'));
+ assert.equal(page.url(),'https://silly.test/');await page.close();
+});
 test('detached blob anchor survives immediate revoke; chunked bytes and Unicode name are exact',async()=>{
  const page=await fixture();
  await page.evaluate(()=>{

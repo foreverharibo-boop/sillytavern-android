@@ -43,7 +43,7 @@
     return /filename\s*=\s*"([^"]+)"/i.exec(value || '')?.[1] || /filename\s*=\s*([^;]+)/i.exec(value || '')?.[1]?.trim() || '';
   }
   async function readResponse(response) {
-    if (!response.ok) throw Error(`이미지를 불러오지 못했어 (${response.status}).`);
+    if (!response.ok) throw Error(`파일을 불러오지 못했어 (${response.status}).`);
     if (Number(response.headers.get('content-length')) > MAX) throw Error('64MB 이하 파일만 저장할 수 있어.');
     const reader = response.body?.getReader();
     if (!reader) { const blob = await response.blob(); if (blob.size > MAX) throw Error('64MB 이하 파일만 저장할 수 있어.'); return blob; }
@@ -76,10 +76,10 @@
         await request('chunk', {id,seq:seq++,data:btoa(binary)});
       }
       await request('end', {id});
-      notify('저장 위치를 골라 줘.');
+      document.getElementById('__flight_download_notice')?.remove();
     } catch (error) {
       try { port?.postMessage(JSON.stringify({v:1,token,req:'cancel',kind:'cancel',id})); } catch (_) {}
-      notify(error instanceof TypeError ? '이미지를 가져오지 못했어. 연결이나 외부 사이트의 다운로드 제한을 확인해 줘.' : error.message);
+      notify(error instanceof TypeError ? '파일을 가져오지 못했어. 연결이나 외부 사이트의 다운로드 제한을 확인해 줘.' : error.message);
     } finally { busy = false; }
   }
   function isDownload(anchor) { return anchor instanceof HTMLAnchorElement && anchor.hasAttribute('download') && allowed(anchor.href); }

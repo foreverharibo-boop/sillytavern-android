@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
     private var pendingStart = false
     private var imageDialog: AlertDialog? = null
+    private var saveDialog: SaveFileDialog? = null
     private var authDialog: AlertDialog? = null
     private var authDialogId: Long? = null
     private var authUsername: EditText? = null
@@ -122,14 +123,32 @@ class MainActivity : Activity() {
         val download = session.downloads.ready ?: return
         if (!session.foreground || session.downloads.pickerOpen || isFinishing || isDestroyed) return
         session.downloads.pickerOpen = true
+        saveDialog = SaveFileDialog(this, download, session.downloads,
+            save = { name ->
+                if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 43)
+                    false
+                } else {
+                    session.downloads.rename(name)
+                    session.downloads.saveToDownloads()
+                    true
+                }
+            },
+            choose = { name -> openSaveLocation(name) }
+        ).also { it.show() }
+    }
+    private fun openSaveLocation(name: String): Boolean {
+        session.downloads.rename(name)
+        val download = session.downloads.ready ?: return false
         try {
             startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = download.mime
                 putExtra(Intent.EXTRA_TITLE, download.name)
             }, 42)
+            return true
         } catch (_: ActivityNotFoundException) {
-            session.downloads.complete(null)
             toast("파일을 저장할 앱을 찾지 못했어.")
+            return false
         }
     }
     private fun button(label: String, action: (View) -> Unit) = Button(this).apply {
@@ -207,6 +226,11 @@ class MainActivity : Activity() {
         session.filePicker = null
         session.downloads.imageMenu = null
         imageDialog?.dismiss(); imageDialog = null
+        if (saveDialog?.isShowing == true) {
+            saveDialog?.dismiss()
+            session.downloads.pickerOpen = false
+        }
+        saveDialog = null
         settingsDialog?.dismiss(); settingsDialog = null; settingsStatus = null
         session.detach(this)
         super.onDestroy()
@@ -312,6 +336,11 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 43) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) saveDialog?.retryAfterPermission()
+            else toast("바로 저장하려면 저장 권한이 필요해. ‘다른 위치에 저장’도 사용할 수 있어.")
+            return
+        }
         if (requestCode == 20 && pendingStart) {
             pendingStart = false
             if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) toast("알림을 허용해야 답장·번역 완료 알림을 받을 수 있어.")

@@ -9,8 +9,8 @@ android {
         applicationId = "dev.silly.flight.prototype"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.1.16-test"
+        versionCode = 18
+        versionName = "0.1.17-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

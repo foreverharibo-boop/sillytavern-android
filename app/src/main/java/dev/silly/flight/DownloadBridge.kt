@@ -1,6 +1,8 @@
 package dev.silly.flight
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
@@ -129,24 +131,63 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
     fun complete(uri: Uri?) {
         pickerOpen = false
         val item = ready ?: return
+        if (uri == null) { session.changed(); return }
+        write(item, "선택한 폴더") {
+            try {
+                require(uri.scheme == "content")
+                requireNotNull(app.contentResolver.openOutputStream(uri,"w")).use { output ->
+                    item.file.inputStream().use { it.copyTo(output) }
+                }
+            } catch (e: Exception) {
+                try { DocumentsContract.deleteDocument(app.contentResolver,uri) } catch (_: Exception) { }
+                throw e
+            }
+        }
+    }
+    fun rename(name: String) {
+        ready = ready?.let { it.copy(name = DownloadTransfer.renamed(name, it.name, it.mime)) }
+    }
+    fun discard() {
+        pickerOpen = false
+        val item = ready ?: return
         ready = null
-        if (uri == null) { worker.post { item.file.delete() }; toast("저장을 취소했어."); return }
+        worker.post { item.file.delete() }
+    }
+    fun saveToDownloads() {
+        val item = ready ?: return
+        pickerOpen = false
+        write(item, "다운로드 폴더") { DownloadDestination.save(app, item) }
+    }
+    private fun write(item: DownloadTransfer.Ready, location: String, action: () -> Unit) {
+        if (writing) return
+        ready = null
         writing = true
         worker.post {
             val success = try {
-                require(uri.scheme == "content")
-                app.contentResolver.openOutputStream(uri,"w").use { output ->
-                    requireNotNull(output); item.file.inputStream().use { it.copyTo(output) }
-                }
+                action()
                 true
-            } catch (_: Exception) {
-                try { DocumentsContract.deleteDocument(app.contentResolver,uri) } catch (_: Exception) { }
-                false
-            } finally { item.file.delete() }
+            } catch (_: Exception) { false }
+            if (success) item.file.delete()
             main.post {
                 writing = false
-                toast(if (success) "저장했어! 선택한 폴더에서 확인해 줘." else "저장하지 못했어. 저장 공간이나 폴더 권한을 확인해 줘.")
+                if (!success) ready = item
+                toast(if (success) "저장했어 💗 $location 에서 확인해 줘." else "저장하지 못했어. 다시 시도하거나 다른 위치를 골라 줘.")
+                session.changed()
             }
+        }
+    }
+    fun preview(item: DownloadTransfer.Ready, callback: (Bitmap?) -> Unit) {
+        worker.post {
+            val bitmap = try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(item.file.path, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 640) sample *= 2
+                    BitmapFactory.decodeFile(item.file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                }
+            } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
+            main.post { callback(bitmap) }
         }
     }
     private fun toast(message: String) { Toast.makeText(app,message,Toast.LENGTH_LONG).show() }
