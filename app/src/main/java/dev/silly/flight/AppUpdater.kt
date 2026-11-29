@@ -79,7 +79,7 @@ class AppUpdater(private val app: Context) {
                                 a.optString("digest"), a.optString("state") == "uploaded")
                         })
                 }
-                val found = UpdatePolicy.select(releases, currentVersion)
+                val found = UpdatePolicy.select(releases, currentVersion, app.packageName == "dev.silly.flight.next")
                 main.post {
                     if (generation != run) return@post
                     candidate = found
