@@ -66,7 +66,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(2), dp(4), dp(2))
         }
         top.addView(ImageView(this).apply {
-            setImageResource(R.drawable.plane); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setImageResource(R.mipmap.ic_launcher); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(28), dp(28)))
         top.addView(TextView(this).apply {
             text = "SillyTavern"; textSize = 16f; setTextColor(ink)
@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         emptyState = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(28), dp(24), dp(28), dp(24))
-            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.plane) }, LinearLayout.LayoutParams(dp(80), dp(80)))
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(80), dp(80)))
             addView(TextView(this@MainActivity).apply { text = "SillyTavern에 연결"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(29,43,69)) })
             addView(TextView(this@MainActivity).apply {
                 text = "터먹스에서 실리를 켜고\n접속 주소를 입력해 줘."

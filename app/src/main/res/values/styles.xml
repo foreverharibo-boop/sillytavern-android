@@ -9,5 +9,5 @@
         <item name="android:windowBackground">#FFFFFF</item>
     </style>
     <style name="AppTheme" parent="AppTheme.Base" />
-    <color name="icon_background">#FFFFFF</color>
+    <color name="icon_background">#0A071B</color>
 </resources>
