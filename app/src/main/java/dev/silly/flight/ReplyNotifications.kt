@@ -11,6 +11,11 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.Icon
 import android.util.Base64
 import java.security.MessageDigest
@@ -70,7 +75,8 @@ class ReplyNotifications(private val context: Context) {
                 .addMessage(Notification.MessagingStyle.Message(body, System.currentTimeMillis(), sender)))
             // The sender owns the avatar; setLargeIcon would put a second image on the right.
             if (Build.VERSION.SDK_INT >= 30) {
-                publishConversation(senderKey, sender, self, icon, digest(avatar), intent)?.let { builder.setShortcutId(it) }
+                // Refresh cached square shortcut artwork after upgrading to circular portraits.
+                publishConversation(senderKey, sender, self, icon, digest("circle-v1\u0000" + avatar), intent)?.let { builder.setShortcutId(it) }
             }
         } else {
             builder.setStyle(Notification.BigTextStyle().bigText(body))
@@ -120,8 +126,27 @@ class ReplyNotifications(private val context: Context) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth !in 1..128 || bounds.outHeight !in 1..128) null
-            else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { source ->
+                circularAvatar(source).also { source.recycle() }
+            }
         } catch (_: IllegalArgumentException) { null }
+    }
+
+    private fun circularAvatar(source: Bitmap): Bitmap {
+        // Bake a transparent, antialiased circle into the bitmap: OEM notification
+        // layouts do not necessarily mask ordinary Person or shortcut icons for us.
+        val size = minOf(source.width, source.height)
+        val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        shader.setLocalMatrix(Matrix().apply {
+            setTranslate((size - source.width) / 2f, (size - source.height) / 2f)
+        })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            this.shader = shader
+        }
+        val radius = size / 2f
+        Canvas(result).drawCircle(radius, radius, radius, paint)
+        return result
     }
     companion object {
         private const val REPLY_CHANNEL = "reply_v1"
