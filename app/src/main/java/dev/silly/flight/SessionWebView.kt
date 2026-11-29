@@ -3,9 +3,23 @@ package dev.silly.flight
 import android.content.Context
 import android.view.View
 import android.webkit.WebView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.KeyEvent
 
 /** Preserve one existing page. No reloads, API retries, hidden windows, or JS polling. */
 class SessionWebView(context: Context) : WebView(context) {
+    var keyboardGuardReady = false
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        if (!keyboardGuardReady) return null
+        return super.onCreateInputConnection(outAttrs)
+    }
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+            evaluateJavascript("window.__sillyFlightKeyboardV1?.reset()", null)
+        }
+        return super.onKeyPreIme(keyCode, event)
+    }
     var windowStateChanged: ((Int, Int) -> Unit)? = null
     var keepRunning = false
         private set

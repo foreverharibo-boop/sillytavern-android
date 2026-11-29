@@ -20,6 +20,7 @@ import android.widget.*
 
 class MainActivity : Activity() {
     private lateinit var updateDialog: UpdateDialog
+    private val termux get() = (application as FlightApp).termux
     private val session get() = (application as FlightApp).session
     private lateinit var webContainer: FrameLayout
     private lateinit var statusText: TextView
@@ -29,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var emptyState: LinearLayout
     private lateinit var header: LinearLayout
     private var toolbarHidden = true
+    private var keyboardWasVisible = false
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
     private var pendingStart = false
     private var imageDialog: AlertDialog? = null
@@ -49,6 +51,9 @@ class MainActivity : Activity() {
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val handledTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                val imeVisible = insets.isVisible(WindowInsets.Type.ime())
+                if (keyboardWasVisible && !imeVisible) session.resetKeyboard()
+                keyboardWasVisible = imeVisible
                 val bars = insets.getInsets(handledTypes)
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 // The native container already avoids these areas. Forward zero values
@@ -194,6 +199,7 @@ class MainActivity : Activity() {
             emptyState.visibility = View.VISIBLE
             emptyState.bringToFront()
         }
+        session.consumeServerReady(this)
         showPendingHttpAuth()
         showSavePicker()
     }
@@ -205,10 +211,12 @@ class MainActivity : Activity() {
         (session.webView as? SessionWebView)?.resumeForForeground()
         session.restoreKeepAlive()
         session.sample { updateUi() }
+        termux.onOpen(this)
         updateUi()
     }
     override fun onPause() {
         updateDialog.pause()
+        session.resetKeyboard()
         session.foreground = false
         (session.webView as? SessionWebView)?.leaveForeground()
         session.log("앱 화면 벗어남 · 유지=${session.active}")
@@ -331,6 +339,8 @@ class MainActivity : Activity() {
                 if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit(); true } else false
             }
         }
+        form.isFocusableInTouchMode = true; form.requestFocus()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
     }
 
@@ -351,6 +361,11 @@ class MainActivity : Activity() {
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 44) {
+            if (termux.permitted()) { toast("Termux 실행 권한을 허용했어."); termux.onOpen(this) }
+            else toast("자동 실행에는 Termux 실행 권한이 필요해. 앱 정보 → 권한에서도 허용할 수 있어.")
+            return
+        }
         if (requestCode == 43) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) saveDialog?.retryAfterPermission()
             else toast("바로 저장하려면 저장 권한이 필요해. ‘다른 위치에 저장’도 사용할 수 있어.")
@@ -419,6 +434,9 @@ class MainActivity : Activity() {
         }
         card.addView(settingsStatus)
         card.addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
+        card.addView(settingRow(R.drawable.ic_server, "Termux 자동 실행", if (termux.enabled) "앱을 열면 꺼진 실리 서버 시작" else "사용 안 함") {
+            dialog.dismiss(); showTermuxSettings()
+        })
         card.addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss()
             AlertDialog.Builder(this).setTitle("화면을 새로고침할까?")
@@ -426,7 +444,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("새로고침") { _, _ -> session.reload(this); attachWeb() }
                 .setNegativeButton("취소", null).show()
         })
-        card.addView(settingRow(R.drawable.ic_bell, "알림 문구", "답장 알림 · 번역 알림") {
+        card.addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
         })
         card.addView(settingRow(R.drawable.ic_bell, "알림 · 배터리") {
@@ -476,6 +494,55 @@ class MainActivity : Activity() {
             setDimAmount(.25f)
         }
     }
+    private fun showTermuxSettings() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(12))
+            isFocusableInTouchMode = true
+        }
+        val enabled = CheckBox(this).apply { text = "앱을 열 때 실리 서버 자동 실행"; isChecked = termux.enabled }
+        form.addView(enabled)
+        form.addView(TextView(this).apply {
+            text = "같은 폰의 localhost / 127.0.0.1 / ::1 서버만 지원해. 서버가 켜져 있으면 다시 실행하지 않아.\n\n실리 폴더에서 bash start.sh를 실행해. psta처럼 앱을 다시 여는 명령은 사용하지 않아."
+            textSize = 13f; setTextColor(muted)
+        })
+        val folder = EditText(this).apply {
+            hint = "실리 설치 폴더"; setSingleLine(); setText(termux.directory)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        form.addView(folder)
+        form.addView(TextView(this).apply {
+            text = "처음 한 번 설정\n① Termux의 ~/.termux/termux.properties에 allow-external-apps=true 저장 후 termux-reload-settings 실행\n② 아래 버튼으로 이 앱의 Termux 명령 실행 권한 허용\n\n이 권한은 앱이 Termux에서 명령을 실행하도록 허용해. 설정을 켠 경우에만 위 폴더의 start.sh를 실행해. 강제 중지·절전 제한 때문에 실패하면 Termux를 직접 열어 줘."
+            textSize = 12f; setTextColor(muted); setPadding(0, dp(10), 0, dp(10))
+        })
+        form.addView(button("Termux 실행 권한 허용") {
+            if (!termux.installed()) toast("먼저 Termux를 설치해 줘.")
+            else if (termux.permitted()) toast("이미 허용돼 있어.")
+            else requestPermissions(arrayOf(TermuxLauncher.PERMISSION), 44)
+        })
+        form.addView(button("Termux 열기") {
+            val launch = packageManager.getLaunchIntentForPackage("com.termux")
+            if (launch == null) toast("Termux를 찾지 못했어.") else startActivity(launch)
+        })
+        val dialog = AlertDialog.Builder(this).setTitle("Termux 자동 실행")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("저장", null).setNegativeButton("취소", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    if (enabled.isChecked && TermuxLaunchPolicy.endpoint(session.target) == null) {
+                        toast("같은 폰의 실리 주소에서만 자동 실행할 수 있어.")
+                        return@setOnClickListener
+                    }
+                    termux.save(enabled.isChecked, folder.text.toString()); dialog.dismiss()
+                    if (enabled.isChecked) termux.onOpen(this)
+                } catch (e: IllegalArgumentException) { folder.error = e.message }
+            }
+        }
+        form.requestFocus()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        dialog.show()
+    }
+
     private fun showNotificationMessages() {
         val messages = NotificationMessages(session.prefs)
         val form = LinearLayout(this).apply {
@@ -505,12 +572,34 @@ class MainActivity : Activity() {
             form.addView(field, LinearLayout.LayoutParams(-1, -2))
             return field
         }
+        form.addView(TextView(this).apply {
+            text = "캐릭터 프사는 자동으로 표시돼. 가져올 수 없으면 기본 아이콘을 사용해."
+            textSize = 12f; setTextColor(muted)
+        })
+        val translationOnly = CheckBox(this).apply {
+            text = "답장 알림 생략 · 번역 완료만 받기"; isChecked = messages.translationOnly
+        }
+        val hideLocked = CheckBox(this).apply {
+            text = "잠금화면에서 이름 · 내용 · 프사 숨기기"; isChecked = messages.hideOnLockScreen
+        }
+        form.addView(translationOnly)
+        form.addView(TextView(this).apply {
+            text = "번역 완료만 켜면 지원되는 Verba 번역이 적용될 때만 알려 줘. 번역하지 않은 답장은 알림이 없어."
+            textSize = 12f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(8))
+        })
+        form.addView(hideLocked)
+        form.addView(TextView(this).apply {
+            text = "켜면 잠금화면에는 이 알림 자체가 표시되지 않아. 끄면 Android의 잠금화면 알림 설정을 따라."
+            textSize = 12f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(8))
+        })
         val reply = messageField("답장 알림", messages.reply)
         val translation = messageField("번역 알림", messages.translation)
-        val dialog = AlertDialog.Builder(this).setTitle("알림 문구")
+        val dialog = AlertDialog.Builder(this).setTitle("알림 설정")
             .setView(ScrollView(this).apply { addView(form) })
             .setPositiveButton("저장") { _, _ ->
                 messages.save(reply.text.toString(), translation.text.toString())
+                messages.saveOptions(translationOnly.isChecked, hideLocked.isChecked)
+                session.refreshNotificationOptions()
                 toast("저장했어. 다음 알림부터 적용돼.")
             }
             .setNegativeButton("취소", null)
@@ -521,8 +610,9 @@ class MainActivity : Activity() {
                 translation.setText(NotificationMessages.DEFAULT_TRANSLATION)
             }
         }
+        form.isFocusableInTouchMode = true; form.requestFocus()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
     private fun showAddress() {
         if (session.active || session.keepAliveChoice.starting) { toast("유지 모드를 끈 다음 주소를 바꿔 줘."); return }
@@ -552,6 +642,7 @@ class MainActivity : Activity() {
                 catch (e: IllegalStateException) { field.error = e.message }
             }
         }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
     }
     private fun showDiagnostics() {

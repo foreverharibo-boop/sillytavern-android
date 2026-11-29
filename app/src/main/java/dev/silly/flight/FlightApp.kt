@@ -13,6 +13,7 @@ import org.json.JSONObject
 
 class FlightApp : Application() {
     val updater: AppUpdater by lazy { AppUpdater(this) }
+    val termux: TermuxLauncher by lazy { TermuxLauncher(this, session) }
     lateinit var session: WebSession
     override fun onCreate() { super.onCreate(); session = WebSession(this) }
 }
@@ -24,6 +25,7 @@ class WebSession(private val app: FlightApp) {
     private var wrappedContext: MutableContextWrapper? = null
     private var loadRequested = false
     private var mainPageFailed = false
+    private var connectionFailed = false
     var target: String = prefs.getString("server", "http://127.0.0.1:8000/")!!
         private set
     val keepAliveChoice = KeepAliveChoice(prefs.getBoolean("keep_alive_enabled", false)) {
@@ -51,6 +53,31 @@ class WebSession(private val app: FlightApp) {
     private val rememberedAuth = RememberedHttpAuth(AndroidLoginVault(app))
     private val records = ArrayDeque<String>()
     private val handler = Handler(Looper.getMainLooper())
+    private val keyboardScript by lazy { app.assets.open("keyboard-guard.js").bufferedReader().use { it.readText() } }
+
+    private var pendingReadyUrl: String? = null
+    fun serverBecameReady(url: String) {
+        pendingReadyUrl = url
+        changed()
+    }
+    fun consumeServerReady(context: Context) {
+        val url = pendingReadyUrl ?: return
+        if (!foreground) return
+        pendingReadyUrl = null
+        reconnectAfterServerReady(context, url)
+    }
+    fun reconnectAfterServerReady(context: Context, url: String) {
+        if (url != target || !foreground || httpAuth.blocksPageSuccess || rendererGone || !connectionFailed) return
+        // Only a failed initial connection can be repaired automatically.
+        reload(context)
+    }
+
+    fun refreshNotificationOptions() { replyNotifications.refreshOptions() }
+    fun resetKeyboard() {
+        webView?.let { web ->
+            if (UrlRules.sameOrigin(web.url, target)) web.evaluateJavascript("window.__sillyFlightKeyboardV1?.reset()", null)
+        }
+    }
 
     fun enableKeepAlive() {
         keepAliveChoice.choose(true)
@@ -157,6 +184,9 @@ class WebSession(private val app: FlightApp) {
                 override fun onPageStarted(web: WebView, url: String?, favicon: Bitmap?) {
                     closeAlertBridge()
                     downloads.close()
+                    (web as? SessionWebView)?.keyboardGuardReady = false
+                    if (UrlRules.sameOrigin(url, target)) web.evaluateJavascript(keyboardScript, null)
+                    connectionFailed = false
                     mainPageFailed = httpAuth.blocksPageSuccess
                     pageLoads++
                     lastProbe = null
@@ -167,6 +197,10 @@ class WebSession(private val app: FlightApp) {
                 override fun onPageFinished(web: WebView, url: String?) {
                     if (!UrlRules.sameOrigin(url, target) || mainPageFailed || httpAuth.blocksPageSuccess) return
                     val load = pageLoads
+                    web.evaluateJavascript(keyboardScript + "\nBoolean(window.__sillyFlightKeyboardV1)") { ready ->
+                        if (web === webView && load == pageLoads && ready == "true")
+                            (web as? SessionWebView)?.keyboardGuardReady = true
+                    }
                     // Read only booleans; never return page text or credentials to diagnostics.
                     web.evaluateJavascript("""
                         (() => ({
@@ -201,6 +235,7 @@ class WebSession(private val app: FlightApp) {
                 }
                 override fun onReceivedError(web: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
+                        connectionFailed = true
                         mainPageFailed = true
                         rememberedAuth.cancel()
                         status = "연결 실패. 터먹스 실행과 주소를 확인해 줘. 자동 새로고침은 하지 않아."
@@ -264,7 +299,7 @@ class WebSession(private val app: FlightApp) {
                     override fun onMessage(port: WebMessagePort, message: WebMessage?) {
                         if (port !== alertPort || alertToken != token || web !== webView || !UrlRules.sameOrigin(web.url, target)) return
                         val raw = message?.data ?: return
-                        if (raw.length > 512) return
+                        if (raw.length > 102_000) return
                         val event = try { JSONObject(raw) } catch (_: Exception) { return }
                         if (event.optInt("v") != 1 || event.optString("token") != token) return
                         val kind = event.optString("kind")
@@ -272,10 +307,11 @@ class WebSession(private val app: FlightApp) {
                         if (kind !in setOf("reply", "translation")) return
                         if (kind == "reply") receivedAlertEvents++ else translationAlertEvents++
                         if (!replyGate.accept(token, kind, event.optString("key"), active, foreground)) return
-                        if (replyNotifications.show(kind, event.optString("name"))) {
+                        if (replyNotifications.show(kind, event.optString("name"), event.optString("avatar"))) {
                             postedAlerts++
                             log(if (kind == "reply") "답장 도착 알림 게시" else "베르바 번역 적용 알림 게시")
-                        } else log("자동 알림 차단됨 · 알림 권한/채널 설정 확인")
+                        } else if (kind == "reply" && NotificationMessages(prefs).translationOnly) log("답장 알림 생략 · 번역 완료 대기")
+                        else log("자동 알림 차단됨 · 알림 권한/채널 설정 확인")
                     }
                 })
                 // Transfer only to the configured origin's main frame. No wildcard or Java interface.
