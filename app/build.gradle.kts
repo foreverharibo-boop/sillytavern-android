@@ -9,11 +9,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = if (parallelInstall) "dev.silly.flight.next" else "dev.silly.flight.prototype"
-        manifestPlaceholders["appLabel"] = if (parallelInstall) "SillyTavern 새버전" else "SillyTavern"
+        manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.1.22-test"
+        versionCode = 24
+        versionName = "0.1.23-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

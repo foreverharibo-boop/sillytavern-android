@@ -16,7 +16,9 @@
 - 간결한 상단바와 하단 설정 카드
 - 설정 → 앱 업데이트에서 새 버전 확인·받기·시스템 설치 확인
 
-현재 소스 버전: **0.1.22-test** (`versionCode 23`).
+현재 소스 버전: **0.1.23-test** (`versionCode 24`).
+
+0.1.23에서는 별도 설치본의 앱 표시 이름을 **SillyTavern**으로 변경했습니다. 0.1.22 Next 설치본과 같은 패키지와 서명키를 사용해 덮어설치할 수 있습니다.
 
 ### 0.1.22 변경 사항
 
@@ -108,7 +110,7 @@ Gradle Wrapper 파일의 저작권/라이선스 표기는 원본 파일에 유�
 
 ## 기존 앱과 나란히 설치하는 새 서명 버전
 
-기존 서명키를 사용할 수 없는 경우 `./gradlew -PparallelInstall=true :app:assembleRelease`로 별도 패키지를 빌드할 수 있습니다. `dev.silly.flight.next` / 홈 화면 이름 `SillyTavern 새버전`이며 기존 `dev.silly.flight.prototype` 앱과 데이터를 덮어쓰지 않습니다. Release APK는 별도로 보관한 Next 전용 서명키로 서명해야 합니다. 키와 비밀번호는 저장소에 올리지 않습니다.
+기존 서명키를 사용할 수 없는 경우 `./gradlew -PparallelInstall=true :app:assembleRelease`로 별도 패키지를 빌드할 수 있습니다. `dev.silly.flight.next` / 홈 화면 이름 `SillyTavern`이며 기존 `dev.silly.flight.prototype` 앱과 데이터를 덮어쓰지 않습니다. Release APK는 별도로 보관한 Next 전용 서명키로 서명해야 합니다. 키와 비밀번호는 저장소에 올리지 않습니다.
 
 새 앱에는 서버 주소·로그인·앱 설정·권한을 다시 설정해야 합니다. 같은 서버/사용자로 연결하면 서버에 저장된 캐릭터와 대화를 사용할 수 있으며, 기존 앱의 WebView 로컬 저장소는 자동 복사되지 않습니다. 두 앱에서 같은 채팅에 동시에 생성 요청을 보내지 않습니다.
 
