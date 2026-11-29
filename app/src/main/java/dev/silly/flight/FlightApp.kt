@@ -13,7 +13,6 @@ import org.json.JSONObject
 
 class FlightApp : Application() {
     val updater: AppUpdater by lazy { AppUpdater(this) }
-    val termux: TermuxLauncher by lazy { TermuxLauncher(this, session) }
     lateinit var session: WebSession
     override fun onCreate() { super.onCreate(); session = WebSession(this) }
 }
@@ -25,7 +24,6 @@ class WebSession(private val app: FlightApp) {
     private var wrappedContext: MutableContextWrapper? = null
     private var loadRequested = false
     private var mainPageFailed = false
-    private var connectionFailed = false
     var target: String = prefs.getString("server", "http://127.0.0.1:8000/")!!
         private set
     val keepAliveChoice = KeepAliveChoice(prefs.getBoolean("keep_alive_enabled", false)) {
@@ -54,23 +52,6 @@ class WebSession(private val app: FlightApp) {
     private val records = ArrayDeque<String>()
     private val handler = Handler(Looper.getMainLooper())
     private val keyboardScript by lazy { app.assets.open("keyboard-guard.js").bufferedReader().use { it.readText() } }
-
-    private var pendingReadyUrl: String? = null
-    fun serverBecameReady(url: String) {
-        pendingReadyUrl = url
-        changed()
-    }
-    fun consumeServerReady(context: Context) {
-        val url = pendingReadyUrl ?: return
-        if (!foreground) return
-        pendingReadyUrl = null
-        reconnectAfterServerReady(context, url)
-    }
-    fun reconnectAfterServerReady(context: Context, url: String) {
-        if (url != target || !foreground || httpAuth.blocksPageSuccess || rendererGone || !connectionFailed) return
-        // Only a failed initial connection can be repaired automatically.
-        reload(context)
-    }
 
     fun refreshNotificationOptions() { replyNotifications.refreshOptions() }
     fun resetKeyboard() {
@@ -186,7 +167,6 @@ class WebSession(private val app: FlightApp) {
                     downloads.close()
                     (web as? SessionWebView)?.keyboardGuardReady = false
                     if (UrlRules.sameOrigin(url, target)) web.evaluateJavascript(keyboardScript, null)
-                    connectionFailed = false
                     mainPageFailed = httpAuth.blocksPageSuccess
                     pageLoads++
                     lastProbe = null
@@ -235,7 +215,6 @@ class WebSession(private val app: FlightApp) {
                 }
                 override fun onReceivedError(web: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (request.isForMainFrame) {
-                        connectionFailed = true
                         mainPageFailed = true
                         rememberedAuth.cancel()
                         status = "연결 실패. 터먹스 실행과 주소를 확인해 줘. 자동 새로고침은 하지 않아."
