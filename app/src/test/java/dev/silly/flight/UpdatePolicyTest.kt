@@ -8,6 +8,20 @@ import java.io.IOException
 import java.security.MessageDigest
 
 class UpdatePolicyTest {
+    @Test fun parallelAppOnlyOffersItsOwnApkAndOriginalAppIgnoresIt() {
+        val tag = "v0.1.23-test"
+        fun asset(name: String) = UpdatePolicy.Asset(name,
+            "https://github.com/${UpdatePolicy.REPO}/releases/download/$tag/$name", 123,
+            "sha256:" + "a".repeat(64))
+        val original = asset("SillyTavern-0.1.23-test.apk")
+        val parallel = asset("SillyTavern-Next-0.1.23-test.apk")
+        val both = listOf(UpdatePolicy.Release(tag, false, listOf(original, parallel)))
+        assertEquals(original, UpdatePolicy.select(both, "0.1.22-test")?.asset)
+        assertEquals(parallel, UpdatePolicy.select(both, "0.1.22-test", true)?.asset)
+        assertNull(UpdatePolicy.select(listOf(UpdatePolicy.Release(tag, false, listOf(original))), "0.1.22-test", true))
+        assertNull(UpdatePolicy.select(listOf(UpdatePolicy.Release(tag, false, listOf(parallel))), "0.1.22-test"))
+    }
+
     private val bytes = "verified update bytes".toByteArray()
     private val digest = "sha256:" + UpdatePolicy.hex(MessageDigest.getInstance("SHA-256").digest(bytes))
     private fun release(tag: String = "v0.1.22-test", draft: Boolean = false): UpdatePolicy.Release {

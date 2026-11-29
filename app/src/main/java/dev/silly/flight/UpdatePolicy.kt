@@ -22,12 +22,13 @@ object UpdatePolicy {
         val m = Regex("^v?(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})(-test)?$").matchEntire(value) ?: return null
         return Version(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].isNotEmpty())
     }
-    fun select(releases: List<Release>, installed: String): Candidate? {
+    fun select(releases: List<Release>, installed: String, parallelInstall: Boolean = false): Candidate? {
         val current = version(installed) ?: throw IOException("현재 앱 버전을 확인하지 못했어.")
         return releases.mapNotNull { release ->
             val v = version(release.tag) ?: return@mapNotNull null
             if (release.draft || v <= current) return@mapNotNull null
-            val name = "SillyTavern-${release.tag.removePrefix("v")}.apk"
+            val prefix = if (parallelInstall) "SillyTavern-Next" else "SillyTavern"
+            val name = "$prefix-${release.tag.removePrefix("v")}.apk"
             val expected = "https://github.com/$REPO/releases/download/${release.tag}/$name"
             val asset = release.assets.singleOrNull { it.name == name && it.uploaded && it.url == expected &&
                 it.size in 1..MAX_APK_BYTES && Regex("sha256:[0-9a-fA-F]{64}").matches(it.digest) } ?: return@mapNotNull null

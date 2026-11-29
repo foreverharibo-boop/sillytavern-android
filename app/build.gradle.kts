@@ -2,15 +2,18 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+val parallelInstall = providers.gradleProperty("parallelInstall").orNull == "true"
+
 android {
     namespace = "dev.silly.flight"
     compileSdk = 35
     defaultConfig {
-        applicationId = "dev.silly.flight.prototype"
+        applicationId = if (parallelInstall) "dev.silly.flight.next" else "dev.silly.flight.prototype"
+        manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.1.21-test"
+        versionCode = 24
+        versionName = "0.1.23-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

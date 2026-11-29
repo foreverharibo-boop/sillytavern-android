@@ -39,9 +39,66 @@
       ? message.name : (typeof ctx?.name2 === 'string' ? ctx.name2 : '');
     return name.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 80) || 'SillyTavern';
   }
-  function send(kind, key, name) {
+  function avatarSource(message, ctx, id) {
+    try {
+      // Use the rendered speaker in group chats, not the currently selected card.
+      const image = document.querySelector(`.mes[mesid="${id}"] .avatar img`);
+      if (image?.getAttribute('src')) return image.currentSrc || image.src;
+      if (typeof message.force_avatar === 'string' && message.force_avatar) return message.force_avatar;
+      let file = message.original_avatar;
+      if (!file) {
+        const speakers = (ctx.characters || []).filter(card => card.name === message.name);
+        if (speakers.length === 1) file = speakers[0].avatar;
+        else if (!ctx.groupId && !ctx.group_id) file = ctx.characters?.[ctx.characterId]?.avatar;
+      }
+      if (!file || file === 'none') return '';
+      return typeof ctx.getThumbnailUrl === 'function'
+        ? ctx.getThumbnailUrl('avatar', file)
+        : `/thumbnail?type=avatar&file=${encodeURIComponent(file)}`;
+    } catch (_) { return ''; }
+  }
+  function avatarThumbnail(source) {
+    if (!source) return null;
+    try {
+      const url = new URL(source, location.href);
+      if (url.origin !== location.origin || !['http:', 'https:'].includes(url.protocol)) return null;
+      return new Promise(resolve => {
+        const image = new Image();
+        let settled = false;
+        const finish = value => {
+          if (settled) return;
+          settled = true; clearTimeout(timer); image.onload = image.onerror = null;
+          resolve(value);
+        };
+        const timer = setTimeout(() => { finish(''); image.src = ''; }, 800);
+        image.onload = () => {
+          try {
+            const canvas = document.createElement('canvas'); canvas.width = canvas.height = 96;
+            const draw = canvas.getContext('2d');
+            if (!draw || !image.naturalWidth || !image.naturalHeight) { finish(''); return; }
+            const side = Math.min(image.naturalWidth, image.naturalHeight);
+            draw.drawImage(image, (image.naturalWidth-side)/2, (image.naturalHeight-side)/2, side, side, 0, 0, 96, 96);
+            const data = canvas.toDataURL('image/png');
+            finish(data.length <= 100000 ? data : '');
+          } catch (_) { finish(''); }
+        };
+        image.onerror = () => finish('');
+        image.src = url.href;
+      });
+    } catch (_) { return null; }
+  }
+  function sendJob(kind, id, job) {
+    if (!job.avatar) { send(kind, job.key, job.name); return; }
+    const currentToken = token;
+    job.avatar.then(avatar => {
+      if (token !== currentToken || tracked.get(id) !== job || window.SillyTavern?.getContext?.()?.chat !== chat) return;
+      send(kind, job.key, job.name, avatar);
+    });
+  }
+  function send(kind, key, name, avatar) {
     const item = { v: 1, token, kind, key };
     if (name) item.name = name;
+    if (avatar) item.avatar = avatar;
     if (port) { try { port.postMessage(JSON.stringify(item)); } catch (_) { /* no replay on return */ } }
     else { queued.push(item); if (queued.length > 32) queued.shift(); }
   }
@@ -49,7 +106,7 @@
     if (event.data !== token || !event.ports?.[0] || port) return;
     port = event.ports[0]; port.start?.(); diagnostics.bridgeReady = true;
     send('ready', 'ready');
-    for (const item of queued.splice(0)) send(item.kind, item.key, item.name);
+    for (const item of queued.splice(0)) send(item.kind, item.key, item.name, item.avatar);
   });
   function received(id, type) {
     try {
@@ -63,9 +120,11 @@
       known.set(id, signature);
       const key = String(++sequence);
       const name = senderName(message, ctx);
-      tracked.set(id, { key, name, signature, swipe: swipe(message), done: false });
+      const job = { key, name, signature, swipe: swipe(message), done: false,
+        avatar: avatarThumbnail(avatarSource(message, ctx, id)) };
+      tracked.set(id, job);
       while (tracked.size > 64) tracked.delete(tracked.keys().next().value);
-      diagnostics.replies++; send('reply', key, name);
+      diagnostics.replies++; sendJob('reply', id, job);
       scan();
     } catch (_) { /* never interrupt SillyTavern's event chain */ }
   }
@@ -87,7 +146,7 @@
           && (record.swipeId == null || record.swipeId === currentSwipe)
           && extras.some(extra => extra?.display_text === record.translation));
         if (!record) continue; // No success from a spinner disappearing, generation end, or old display text.
-        job.done = true; diagnostics.translations++; send('translation', job.key, job.name);
+        job.done = true; diagnostics.translations++; sendJob('translation', id, job);
       }
     } catch (_) { /* observation only */ }
   }

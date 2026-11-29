@@ -7,6 +7,16 @@ class NotificationMessages(private val prefs: SharedPreferences) {
     val reply: String get() = prefs.getString(REPLY_KEY, null).orEmpty().ifBlank { DEFAULT_REPLY }
     val translation: String get() = prefs.getString(TRANSLATION_KEY, null).orEmpty().ifBlank { DEFAULT_TRANSLATION }
 
+    val translationOnly: Boolean get() = prefs.getBoolean("notification_translation_only", false)
+    val hideOnLockScreen: Boolean get() = prefs.getBoolean("notification_hide_locked", true)
+
+    fun saveOptions(translationOnly: Boolean, hideOnLockScreen: Boolean) {
+        prefs.edit().putBoolean("notification_translation_only", translationOnly)
+            .putBoolean("notification_hide_locked", hideOnLockScreen).apply()
+    }
+
+    fun permits(kind: String): Boolean = kind == "translation" || (kind == "reply" && !translationOnly)
+
     fun body(kind: String): String = if (kind == "translation") translation else reply
 
     fun save(reply: String, translation: String) {
