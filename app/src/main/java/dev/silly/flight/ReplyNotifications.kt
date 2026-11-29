@@ -5,10 +5,15 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.os.Build
+import android.os.PersistableBundle
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.util.Base64
+import java.security.MessageDigest
 
 class ReplyNotifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -42,22 +47,70 @@ class ReplyNotifications(private val context: Context) {
             .setContentIntent(open).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .build()
-        val notification = Notification.Builder(context, channel)
+        val portrait = decodeAvatar(avatar)
+        val builder = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open).setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setVisibility(if (messages.hideOnLockScreen) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PRIVATE)
             .apply {
                 if (messages.hideOnLockScreen) setPublicVersion(hidden)
-                decodeAvatar(avatar)?.let { setLargeIcon(it) }
             }
-            .build()
+        if (Build.VERSION.SDK_INT >= 28) {
+            val server = context.getSharedPreferences("flight", Context.MODE_PRIVATE).getString("server", "").orEmpty()
+            val senderKey = "flight_sender_" + digest(server + "\u0000" + title)
+            val icon = portrait?.let { Icon.createWithBitmap(it) }
+                ?: Icon.createWithResource(context, R.mipmap.ic_launcher)
+            val sender = Person.Builder().setName(title).setKey(senderKey).setIcon(icon).setBot(true).build()
+            val self = Person.Builder().setName("나").setKey("flight_self").build()
+            builder.setStyle(Notification.MessagingStyle(self)
+                .setGroupConversation(false)
+                .addMessage(Notification.MessagingStyle.Message(body, System.currentTimeMillis(), sender)))
+            // The sender owns the avatar; setLargeIcon would put a second image on the right.
+            if (Build.VERSION.SDK_INT >= 30) {
+                publishConversation(senderKey, sender, self, icon, digest(avatar), intent)?.let { builder.setShortcutId(it) }
+            }
+        } else {
+            builder.setStyle(Notification.BigTextStyle().bigText(body))
+            portrait?.let { builder.setLargeIcon(it) }
+        }
+        val notification = builder.build()
         return try { manager.notify(if (translated) 102 else 101, notification); true }
         catch (_: SecurityException) { false }
     }
+
+    @android.annotation.TargetApi(30)
+    private fun publishConversation(id: String, sender: Person, self: Person, icon: Icon, fingerprint: String, intent: Intent): String? {
+        // A published long-lived shortcut enables the system's conversation avatar layout.
+        // Reuse unchanged shortcuts to avoid spending Android's update quota on every reply.
+        return try {
+            val shortcuts = context.getSystemService(ShortcutManager::class.java) ?: return null
+            val existing = shortcuts.getShortcuts(ShortcutManager.FLAG_MATCH_DYNAMIC or ShortcutManager.FLAG_MATCH_CACHED)
+                .firstOrNull { it.id == id }
+            if (existing?.extras?.getString("avatar_fingerprint") == fingerprint) return id
+            if (shortcuts.isRateLimitingActive) return null
+            val shortcut = ShortcutInfo.Builder(context, id)
+                .setShortLabel(sender.name!!)
+                .setIcon(icon)
+                // This conversation has a human user and an AI character. Keep both identities
+                // rather than marking the AI as human or publishing a bot-only conversation.
+                .setPersons(arrayOf(sender, self))
+                .setLongLived(true)
+                .setIntent(Intent(intent).setAction(Intent.ACTION_VIEW))
+                .setExtras(PersistableBundle().apply { putString("avatar_fingerprint", fingerprint) })
+                .build()
+            shortcuts.pushDynamicShortcut(shortcut)
+            id
+        } catch (_: RuntimeException) {
+            // A locked device, quota or launcher failure must never drop the actual alert.
+            null
+        }
+    }
+
+    private fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun decodeAvatar(data: String): Bitmap? {
         // Only accept a small raster thumbnail produced in the authenticated page.
         // No native network requests, cross-origin credentials, or full-size card images.
