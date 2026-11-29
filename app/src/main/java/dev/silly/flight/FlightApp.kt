@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import org.json.JSONObject
 
 class FlightApp : Application() {
+    val updater: AppUpdater by lazy { AppUpdater(this) }
     lateinit var session: WebSession
     override fun onCreate() { super.onCreate(); session = WebSession(this) }
 }
@@ -402,7 +403,7 @@ class WebSession(private val app: FlightApp) {
     }
 
     fun report(): String = buildString {
-        appendLine("SillyTavern 0.1.15-test · 백그라운드 진단")
+        appendLine("SillyTavern ${app.updater.currentVersion} · 백그라운드 진단")
         appendLine("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
         appendLine("기기 ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("WebView ${WebView.getCurrentWebViewPackage()?.versionName ?: "알 수 없음"}")

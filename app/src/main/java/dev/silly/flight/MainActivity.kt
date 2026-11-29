@@ -19,6 +19,7 @@ import android.webkit.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var updateDialog: UpdateDialog
     private val session get() = (application as FlightApp).session
     private lateinit var webContainer: FrameLayout
     private lateinit var statusText: TextView
@@ -41,6 +42,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateDialog = UpdateDialog(this, (application as FlightApp).updater)
         // Retain the existing preference key so upgrades preserve the last toolbar state.
         toolbarHidden = session.prefs.getBoolean("toolbar_hold_hidden", true)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
@@ -197,6 +199,7 @@ class MainActivity : Activity() {
     }
     override fun onResume() {
         super.onResume()
+        updateDialog.resume()
         session.foreground = true
         session.log("앱 화면 복귀")
         (session.webView as? SessionWebView)?.resumeForForeground()
@@ -205,6 +208,7 @@ class MainActivity : Activity() {
         updateUi()
     }
     override fun onPause() {
+        updateDialog.pause()
         session.foreground = false
         (session.webView as? SessionWebView)?.leaveForeground()
         session.log("앱 화면 벗어남 · 유지=${session.active}")
@@ -229,6 +233,7 @@ class MainActivity : Activity() {
         return true
     }
     override fun onDestroy() {
+        updateDialog.destroy()
         // Keep the challenge, but discard entered text and the old Activity's UI.
         dismissAuthDialog()
         pendingFiles?.onReceiveValue(null); pendingFiles = null
@@ -426,6 +431,9 @@ class MainActivity : Activity() {
         })
         card.addView(settingRow(R.drawable.ic_bell, "알림 · 배터리") {
             dialog.dismiss(); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        })
+        card.addView(settingRow(R.drawable.ic_update, "앱 업데이트", "현재 ${(application as FlightApp).updater.currentVersion}") {
+            dialog.dismiss(); updateDialog.show()
         })
         card.addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
         card.addView(View(this).apply { setBackgroundColor(Color.rgb(240, 242, 245)) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(4) })
