@@ -15,7 +15,7 @@ function harness(initial=[],late=false) {
  const connect=()=>listeners.message({data:sandbox.nativeToken,ports:[{start(){},close(){},postMessage:s=>messages.push(JSON.parse(s))}]});
  const tick=()=>intervals.forEach(fn=>fn());
  const add=(mes='new private reply')=>{const id=ctx.chat.length;ctx.chat.push({mes,is_user:false,swipe_id:0,swipes:[mes],extra:{}});emit('received',id,'normal');return id;};
- const translated=(id,text='private translated reply',overrides={})=>{const m=ctx.chat[id];const source=m.swipes?.[m.swipe_id]??m.mes;m.extra={display_text:text,verba_current_translation:{translation:text,sourceHash:hash(source),swipeId:m.swipe_id,...overrides}};};
+ const translated=(id,text='private translated reply',overrides={},stateKey='verba_current_translation')=>{const m=ctx.chat[id];const source=m.swipes?.[m.swipe_id]??m.mes;m.extra={display_text:text,[stateKey]:{translation:text,sourceHash:hash(source),swipeId:m.swipe_id,...overrides}};};
  const events=()=>messages.filter(m=>m.kind!=='ready');
  return {ctx,window,handlers,intervals,sandbox,run,emit,connect,tick,add,translated,events};
 }
@@ -68,4 +68,46 @@ test('late ST context, channel handshake, and reinjection do not multiply handle
 test('accepts a verified record kept in the current swipe metadata',()=>{
  const h=harness();h.connect();const id=h.add();h.translated(id);
  const m=h.ctx.chat[id];m.swipe_info=[{extra:m.extra}];m.extra={};h.tick();assert.equal(h.events().length,2);
+});
+
+for (const stateKey of ['verba_current_translation', 'verba_deep_current_translation']) {
+ test(`${stateKey}: applied translation emits once, including swipe metadata`,()=>{
+  for (const inSwipe of [false,true]) {
+   const h=harness();h.connect();const id=h.add();
+   h.translated(id,'완료된 번역',{},stateKey);
+   if(inSwipe){const m=h.ctx.chat[id];m.swipe_info=[{extra:m.extra}];m.extra={};}
+   h.tick();h.emit('rendered',id);h.tick();
+   assert.deepEqual(h.events().map(x=>x.kind),['reply','translation']);
+   assert.equal(h.events()[0].key,h.events()[1].key);
+   assert.ok(!JSON.stringify(h.events()).includes('완료된 번역'));
+  }
+ });
+ test(`${stateKey}: rejects intermediate, stale, wrong-swipe and unapplied records`,()=>{
+  const h=harness();h.connect();const id=h.add();
+  for (const [text,overrides] of [['',{}],['   ',{}],['old',{sourceHash:'wrong'}],['other swipe',{swipeId:7}]]) {
+   h.translated(id,text,overrides,stateKey);h.tick();
+  }
+  h.translated(id,'ready',{},stateKey);h.ctx.chat[id].extra.display_text='still translating';h.tick();
+  assert.deepEqual(h.events().map(x=>x.kind),['reply']);
+  h.ctx.chat[id].extra.display_text='ready';h.tick();
+  assert.deepEqual(h.events().map(x=>x.kind),['reply','translation']);
+ });
+ test(`${stateKey}: discards pending translations after chat or swipe changes`,()=>{
+  const h=harness();h.connect();const id=h.add();
+  h.ctx.chat[id].swipes.push('new swipe');h.ctx.chat[id].swipe_id=1;
+  h.translated(id,'new translation',{},stateKey);h.tick();
+  assert.equal(h.events().length,1);
+  h.emit('received',id,'swipe');assert.equal(h.events().length,3);
+  const next=h.add('later reply');const old=h.ctx.chat;
+  h.ctx.chat=[];h.emit('changed');
+  old[next].extra={display_text:'done',[stateKey]:{translation:'done',sourceHash:hash('later reply'),swipeId:0}};
+  h.tick();h.ctx.chat=old;h.emit('changed');h.tick();assert.equal(h.events().length,4);
+ });
+}
+test('both translators and mirrored records never duplicate a completion alert',()=>{
+ const h=harness();h.connect();const id=h.add();h.translated(id,'same');
+ const m=h.ctx.chat[id];m.extra.verba_deep_current_translation={...m.extra.verba_current_translation};
+ m.swipe_info=[{extra:{...m.extra}}];h.tick();h.tick();
+ h.translated(id,'changed by other translator',{},'verba_deep_current_translation');h.tick();
+ assert.deepEqual(h.events().map(x=>x.kind),['reply','translation']);
 });

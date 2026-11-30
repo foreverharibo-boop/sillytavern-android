@@ -530,7 +530,7 @@ class MainActivity : Activity() {
         }
         form.addView(translationOnly)
         form.addView(TextView(this).apply {
-            text = "번역 완료만 켜면 지원되는 Verba 번역이 적용될 때만 알려 줘. 번역하지 않은 답장은 알림이 없어."
+            text = "번역 완료만 켜면 베르바·긴르바의 번역이 적용될 때만 알려 줘. 번역하지 않은 답장은 알림이 없어."
             textSize = 12f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(8))
         })
         form.addView(hideLocked)

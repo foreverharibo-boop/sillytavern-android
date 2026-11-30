@@ -12,16 +12,16 @@ android {
         manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.1.27-test"
+        versionCode = 29
+        versionName = "0.1.28-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // Use the local Android SDK debug key; private signing keys are never committed.
-    buildTypes { release { isMinifyEnabled = false } }
+    // Release APKs are signed outside Gradle; private signing keys are never committed.
+    buildTypes { release { isMinifyEnabled = false; isDebuggable = false } }
     lint { abortOnError = true }
 }
 dependencies { testImplementation("junit:junit:4.13.2") }

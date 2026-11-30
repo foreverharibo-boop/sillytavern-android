@@ -1,12 +1,13 @@
 // Invoked by native code as (function(nativeToken) { ... })(token).
-// Adapter checked against Verba 0.6.149: applyTranslation/currentRecord in index.js.
+// Records checked against Verba 0.6.151, Veereubaa 0.6.121 and Ginrba Lab 0.5.133.
 (() => {
   if (window !== window.top) return;
   const existing = window.__sillyFlightAlertsV1;
   if (existing) { existing.reconnect(nativeToken); return; }
   let token = nativeToken, port = null, context = null, chat = null, sequence = 0;
   const tracked = new Map(), known = new Map(), queued = [];
-  const diagnostics = { hooked: false, bridgeReady: false, replies: 0, translations: 0, adapter: 'verba-record-v1' };
+  const translationKeys = ['verba_current_translation', 'verba_deep_current_translation'];
+  const diagnostics = { hooked: false, bridgeReady: false, replies: 0, translations: 0, adapter: 'verba-record-v2', translationKeys };
   function sourceOf(message) {
     const id = message?.swipe_id;
     if (id !== undefined && id !== null && id !== '' && Array.isArray(message?.swipes)) {
@@ -141,7 +142,7 @@
         if (!source.trim()) continue;
         const sourceHash = hash(source);
         const extras = [message.extra, currentSwipe == null ? null : message.swipe_info?.[currentSwipe]?.extra];
-        const record = extras.map(extra => extra?.verba_current_translation).find(record =>
+        const record = extras.flatMap(extra => translationKeys.map(key => extra?.[key])).find(record =>
           record && record.sourceHash === sourceHash && typeof record.translation === 'string' && record.translation.trim()
           && (record.swipeId == null || record.swipeId === currentSwipe)
           && extras.some(extra => extra?.display_text === record.translation));

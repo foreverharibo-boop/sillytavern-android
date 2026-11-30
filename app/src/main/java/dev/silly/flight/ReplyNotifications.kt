@@ -25,7 +25,7 @@ class ReplyNotifications(private val context: Context) {
     private val messages = NotificationMessages(context.getSharedPreferences("flight", Context.MODE_PRIVATE))
     init {
         manager.createNotificationChannel(NotificationChannel(REPLY_CHANNEL, "답장 도착", NotificationManager.IMPORTANCE_HIGH))
-        manager.createNotificationChannel(NotificationChannel(TRANSLATION_CHANNEL, "베르바 번역 완료", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(TRANSLATION_CHANNEL, "베르바·긴르바 번역 완료", NotificationManager.IMPORTANCE_HIGH))
     }
     fun permissionGranted(): Boolean = Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
