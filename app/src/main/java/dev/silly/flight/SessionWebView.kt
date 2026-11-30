@@ -40,7 +40,8 @@ class SessionWebView(context: Context) : WebView(context) {
         frameQueued = false
         if (canPresent() && width > 0 && height > 0) {
             foregroundDrawRequests++
-            requestLayout()
+            // A fresh frame needs invalidation, not another native measure/layout.
+            // In particular, do not trigger an extra layout while the IME resizes us.
             postInvalidateOnAnimation()
             if (!visualPending) {
                 visualPending = true

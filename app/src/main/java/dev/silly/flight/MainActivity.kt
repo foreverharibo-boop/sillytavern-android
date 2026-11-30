@@ -457,6 +457,12 @@ class MainActivity : Activity() {
             }
         }
         card.addView(more)
+        advanced.addView(settingRow(R.drawable.ic_settings, "프롬프트 창 화면 안정화",
+            if (session.promptRenderStable) "켜짐 · 편집창 블러와 투명 효과 줄이기" else "꺼짐 · 실리 테마 효과 그대로") {
+            session.setPromptRenderStable(!session.promptRenderStable)
+            dialog.dismiss()
+            showSettings()
+        })
         advanced.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
         advanced.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
             dialog.dismiss()

@@ -19,6 +19,7 @@ class FlightApp : Application() {
 
 class WebSession(private val app: FlightApp) {
     val prefs = app.getSharedPreferences("flight", Context.MODE_PRIVATE)
+    val promptRenderStable get() = prefs.getBoolean("prompt_render_stable", true)
     var webView: WebView? = null
         private set
     private var wrappedContext: MutableContextWrapper? = null
@@ -203,6 +204,7 @@ class WebSession(private val app: FlightApp) {
                         status = if (info.optBoolean("ready")) "실리 연결됨" else "서버 페이지 열림"
                         if (!loginSaved) status += " · 로그인 저장 실패, 다음 실행 때 다시 입력해 줘."
                         rendererGone = false
+                        applyPromptRenderCompatibility()
                         val script = app.assets.open("probe.js").bufferedReader().use { it.readText() }
                         web.evaluateJavascript(script, null)
                         val selectPopup = app.assets.open("select-popup.js").bufferedReader().use { it.readText() }
@@ -256,6 +258,18 @@ class WebSession(private val app: FlightApp) {
                 }
             }
         }
+    }
+
+    fun setPromptRenderStable(enabled: Boolean) {
+        prefs.edit().putBoolean("prompt_render_stable", enabled).apply()
+        applyPromptRenderCompatibility()
+    }
+
+    private fun applyPromptRenderCompatibility() {
+        val web = webView ?: return
+        if (!UrlRules.sameOrigin(web.url, target)) return
+        val script = app.assets.open("render-compat.js").bufferedReader().use { it.readText() }
+        web.evaluateJavascript("(function(nativeEnabled) {\n$script\n})($promptRenderStable);", null)
     }
 
     private fun closeAlertBridge() {
@@ -426,6 +440,7 @@ class WebSession(private val app: FlightApp) {
         appendLine("배터리 최적화 예외: ${power.isIgnoringBatteryOptimizations(app.packageName)} / 절전: ${power.isPowerSaveMode} / 기기 유휴: ${power.isDeviceIdleMode}")
         appendLine("유지 설정: ${keepAliveChoice.enabled} / 시작 대기: ${keepAliveChoice.starting}")
         appendLine("유지 모드: $active / 앱 표시: $foreground / 페이지 로드: $pageLoads")
+        appendLine("프롬프트 창 화면 안정화: $promptRenderStable")
         (webView as? SessionWebView)?.let {
             appendLine("전면 그리기 요청: ${it.foregroundDrawRequests} / 렌더 준비 콜백: ${it.visualReadyCallbacks}")
             appendLine("웹뷰 창 실제: ${it.actualWindowVisibility} / 엔진 전달: ${it.reportedWindowVisibility} / 활성 처리: ${it.keepRunning}")
