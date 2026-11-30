@@ -57,33 +57,6 @@ class WebSession(private val app: FlightApp) {
     private val records = ArrayDeque<String>()
     private val handler = Handler(Looper.getMainLooper())
     private val keyboardScript by lazy { app.assets.open("keyboard-guard.js").bufferedReader().use { it.readText() } }
-    private val chatGuardScript by lazy { app.assets.open("chat-guard.js").bufferedReader().use { it.readText() } }
-    val chatGuardEnabled get() = prefs.getBoolean("chat_transition_guard", true)
-
-    fun setChatGuardEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("chat_transition_guard", enabled).apply()
-        webView?.takeIf { UrlRules.sameOrigin(it.url, target) }?.let { installChatGuard(it) }
-    }
-
-    private fun installChatGuard(web: WebView) {
-        web.evaluateJavascript("(function(nativeEnabled) {\n$chatGuardScript\n})($chatGuardEnabled);", null)
-    }
-
-    /** Null means unavailable; never report a stalled renderer as safely idle. */
-    fun readChatTransition(done: (Boolean?) -> Unit) {
-        val web = webView
-        val load = pageLoads
-        if (web == null || !UrlRules.sameOrigin(web.url, target)) { done(null); return }
-        var completed = false
-        fun finish(value: Boolean?) { if (!completed) { completed = true; done(value) } }
-        val timeout = Runnable { finish(null) }
-        handler.postDelayed(timeout, 500)
-        web.evaluateJavascript("window.__sillyFlightChatGuardV1?.snapshot().busy ?? null") { result ->
-            handler.removeCallbacks(timeout)
-            finish(if (web !== webView || load != pageLoads) null else when (result) { "true" -> true; "false" -> false; else -> null })
-        }
-    }
-
     fun refreshNotificationOptions() { replyNotifications.refreshOptions() }
     fun resetKeyboard() {
         webView?.let { web ->
@@ -199,7 +172,6 @@ class WebSession(private val app: FlightApp) {
                     (web as? SessionWebView)?.keyboardGuardReady = false
                     if (UrlRules.sameOrigin(url, target)) {
                         web.evaluateJavascript(keyboardScript, null)
-                        installChatGuard(web)
                     }
                     mainPageFailed = httpAuth.blocksPageSuccess
                     pageLoads++
@@ -211,7 +183,6 @@ class WebSession(private val app: FlightApp) {
                 override fun onPageFinished(web: WebView, url: String?) {
                     if (!UrlRules.sameOrigin(url, target) || mainPageFailed || httpAuth.blocksPageSuccess) return
                     val load = pageLoads
-                    installChatGuard(web)
                     web.evaluateJavascript(keyboardScript + "\nBoolean(window.__sillyFlightKeyboardV1)") { ready ->
                         if (web === webView && load == pageLoads && ready == "true")
                             (web as? SessionWebView)?.keyboardGuardReady = true
@@ -376,13 +347,7 @@ class WebSession(private val app: FlightApp) {
         httpAuth.reset()
         rememberedAuth.reset()
         if (webView == null) { rendererGone = false; val web = ensure(context); loadRequested = true; web.loadUrl(target) }
-        else {
-            val web = webView!!
-            // The native refresh dialog (or explicit server restart command) has
-            // already authorized this reload; avoid a duplicate beforeunload dialog.
-            if (UrlRules.sameOrigin(web.url, target)) web.evaluateJavascript("window.__sillyFlightChatGuardV1?.allowReload()", null)
-            web.reload()
-        }
+        else webView!!.reload()
     }
 
     fun attach(context: Context, container: ViewGroup) {

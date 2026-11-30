@@ -442,9 +442,6 @@ class MainActivity : Activity() {
         card.addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss(); showRefreshConfirmation()
         })
-        card.addView(settingRow(R.drawable.ic_chat_guard, "채팅 전환 보호", if (session.chatGuardEnabled) "켜짐 · 로딩 중 다른 채팅으로 이동 방지" else "꺼짐") {
-            dialog.dismiss(); showChatGuardSettings()
-        })
         card.addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
         })
@@ -496,34 +493,12 @@ class MainActivity : Activity() {
             setDimAmount(.25f)
         }
     }
-    private fun showChatGuardSettings() {
-        withDialogTheme {
-            val modal = AppModal(this, "채팅 전환 보호", uiTheme)
-            val enabled = modal.option("채팅 전환 보호 사용", "채팅을 불러오거나 닫는 동안 다른 채팅 열기·닫기·새 채팅을 잠시 막습니다.", session.chatGuardEnabled)
-            modal.body.addView(modal.note("완료 신호나 화면 변화 후 1.5초간 안정되면 잠금을 해제합니다. 열기는 최대 15초, 닫기는 최대 8초 동안 보호합니다. 대기 시간이 지나도 로딩 중이라면 이동하지 말고 기다려 주세요.\n\n우리 앱 안의 기본 채팅 버튼에 적용됩니다. 백업·복구 기능이 아니며 모든 대화 유실을 막지는 않습니다."))
-            modal.actions("저장") { session.setChatGuardEnabled(enabled.isChecked) }
-            showAppModal(modal)
-        }
-    }
     private fun showRefreshConfirmation() {
-        session.readChatTransition { loading ->
-            if (isFinishing || isDestroyed) return@readChatTransition
-            withDialogTheme {
-                val modal = AppModal(this, "화면 새로고침", uiTheme)
-                val message = if (loading == true) "채팅을 불러오거나 닫는 중입니다.\n지금 새로고침하면 전환 작업이 중단될 수 있습니다. 완료될 때까지 기다려 주세요."
-                    else "화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다."
-                modal.body.addView(modal.note(message, 14f))
-                modal.actions(if (loading == true) "그래도 새로고침" else "새로고침") {
-                    if (loading == true) { session.reload(this); attachWeb() }
-                    else session.readChatTransition { nowLoading ->
-                        if (!isFinishing && !isDestroyed) {
-                            if (nowLoading == true) showRefreshConfirmation()
-                            else { session.reload(this); attachWeb() }
-                        }
-                    }
-                }
-                showAppModal(modal)
-            }
+        withDialogTheme {
+            val modal = AppModal(this, "화면 새로고침", uiTheme)
+            modal.body.addView(modal.note("화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다.", 14f))
+            modal.actions("새로고침") { session.reload(this); attachWeb() }
+            showAppModal(modal)
         }
     }
     private fun readNativePalette(done: (DialogPalette?) -> Unit) {
