@@ -33,6 +33,7 @@ class WebSession(private val app: FlightApp) {
     val keepAliveChoice = KeepAliveChoice(prefs.getBoolean("keep_alive_enabled", false)) {
         prefs.edit().putBoolean("keep_alive_enabled", it).apply()
     }
+    var nativePalette = DialogPalette.from()
     var active = false
     var foreground = false
     var pageLoads = 0

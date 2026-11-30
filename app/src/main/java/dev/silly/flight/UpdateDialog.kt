@@ -3,7 +3,6 @@ package dev.silly.flight
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
 import android.net.Uri
 import android.provider.Settings
 import android.view.View
@@ -12,7 +11,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 
 /** Small native dialog; only the user's active update flow may open the system installer. */
-class UpdateDialog(private val activity: Activity, private val updater: AppUpdater) {
+class UpdateDialog(private val activity: Activity, private val updater: AppUpdater, private val theme: NativeTheme = NativeTheme()) {
     private var dialog: AlertDialog? = null
     private var detail: TextView? = null
     private var progress: ProgressBar? = null
@@ -32,8 +31,8 @@ class UpdateDialog(private val activity: Activity, private val updater: AppUpdat
         val form = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(12), dp(24), dp(8))
         }
-        detail = TextView(activity).apply { textSize = 14f; setTextColor(Color.rgb(65, 70, 82)); setLineSpacing(dp(4).toFloat(), 1f) }
-        progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        detail = TextView(activity).apply { textSize = 14f; theme.bind(this, NativeTheme.Role.MUTED); setLineSpacing(dp(4).toFloat(), 1f) }
+        progress = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; theme.bind(this, NativeTheme.Role.PROGRESS) }
         form.addView(detail)
         form.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(18) })
         dialog = AlertDialog.Builder(activity).setTitle("앱 업데이트").setView(form)
@@ -42,6 +41,7 @@ class UpdateDialog(private val activity: Activity, private val updater: AppUpdat
                 box.setOnCancelListener { updater.cancel() }
                 box.setOnDismissListener { if (dialog === box) { dialog = null; detail = null; progress = null } }
                 box.show()
+                theme.watch(box)
                 box.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { updater.cancel(); box.dismiss() }
                 box.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                     when (updater.state.phase) {

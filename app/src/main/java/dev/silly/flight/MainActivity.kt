@@ -6,10 +6,6 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
-import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.net.Uri
 import android.os.*
@@ -19,6 +15,10 @@ import android.webkit.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var uiTheme: NativeTheme
+    private lateinit var themeMonitor: ThemeMonitor
+    private var themePageLoads = -1
+    private val themeReadScript by lazy { assets.open("dialog-theme.js").bufferedReader().use { it.readText() } }
     private lateinit var updateDialog: UpdateDialog
     private val session get() = (application as FlightApp).session
     private lateinit var webContainer: FrameLayout
@@ -36,19 +36,22 @@ class MainActivity : Activity() {
     private var saveDialog: SaveFileDialog? = null
     private var authDialog: AlertDialog? = null
     private var appModal: AppModal? = null
-    private var modalRequest = 0
     private var authDialogId: Long? = null
     private var authUsername: EditText? = null
     private var authPassword: EditText? = null
-    private val blue = Color.rgb(65, 107, 198)
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        updateDialog = UpdateDialog(this, (application as FlightApp).updater)
+        uiTheme = NativeTheme(session.nativePalette)
+        themeMonitor = ThemeMonitor(read = ::readNativePalette, apply = { palette ->
+            session.nativePalette = palette
+            uiTheme.update(palette)
+        })
+        updateDialog = UpdateDialog(this, (application as FlightApp).updater, uiTheme)
         // Retain the existing preference key so upgrades preserve the last toolbar state.
         toolbarHidden = session.prefs.getBoolean("toolbar_hold_hidden", true)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; uiTheme.bind(this, NativeTheme.Role.ROOT) }
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val handledTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
@@ -77,7 +80,7 @@ class MainActivity : Activity() {
             setImageResource(R.mipmap.ic_launcher); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(28), dp(28)))
         top.addView(TextView(this).apply {
-            text = "SillyTavern"; textSize = 16f; setTextColor(ink)
+            text = "SillyTavern"; textSize = 16f; uiTheme.bind(this, NativeTheme.Role.TEXT)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -92,7 +95,7 @@ class MainActivity : Activity() {
         header.addView(top)
         // Normal connection text belongs in settings, not a permanent second toolbar row.
         statusText = TextView(this).apply {
-            textSize = 11f; setTextColor(Color.rgb(153, 68, 53)); setPadding(dp(16), 0, dp(16), dp(8))
+            textSize = 11f; uiTheme.bind(this, NativeTheme.Role.TEXT); setPadding(dp(16), 0, dp(16), dp(8))
             maxLines = 3; visibility = View.GONE
         }
         header.addView(statusText)
@@ -104,16 +107,17 @@ class MainActivity : Activity() {
         emptyState = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(28), dp(24), dp(28), dp(24))
             addView(ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(80), dp(80)))
-            addView(TextView(this@MainActivity).apply { text = "SillyTavern에 연결"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(29,43,69)) })
+            addView(TextView(this@MainActivity).apply { text = "SillyTavern에 연결"; textSize = 22f; gravity = Gravity.CENTER; uiTheme.bind(this, NativeTheme.Role.TEXT) })
             addView(TextView(this@MainActivity).apply {
                 text = "터먹스에서 실리를 켜고\n접속 주소를 입력해 주세요."
-                textSize = 14f; gravity = Gravity.CENTER; setLineSpacing(dp(4).toFloat(), 1f); setTextColor(Color.rgb(100,113,133)); setPadding(0,dp(18),0,dp(22))
+                textSize = 14f; gravity = Gravity.CENTER; setLineSpacing(dp(4).toFloat(), 1f); uiTheme.bind(this, NativeTheme.Role.MUTED); setPadding(0,dp(18),0,dp(22))
             })
             addView(button("접속 주소 입력") { showAddress() })
         }
         webContainer.addView(emptyState, FrameLayout.LayoutParams(-1,-1))
         applyToolbarState()
         setContentView(root)
+        uiTheme.watch(window)
         session.listener = { updateUi() }
         session.filePicker = { cb, params -> openFilePicker(cb, params) }
         session.downloads.imageMenu = { url -> showImageMenu(url) }
@@ -125,7 +129,7 @@ class MainActivity : Activity() {
         imageDialog = AlertDialog.Builder(this).setItems(arrayOf("이미지 저장")) { _, _ ->
             if (url.isEmpty()) session.downloads.saveSelectedImage() else session.downloads.request(url, imageOnly = true)
         }.setNegativeButton("취소", null).create()
-        imageDialog?.show()
+        imageDialog?.let { it.show(); uiTheme.watch(it) }
     }
     private fun showSavePicker() {
         val download = session.downloads.ready ?: return
@@ -142,7 +146,8 @@ class MainActivity : Activity() {
                     true
                 }
             },
-            choose = { name -> openSaveLocation(name) }
+            choose = { name -> openSaveLocation(name) },
+            theme = uiTheme
         ).also { it.show() }
     }
     private fun openSaveLocation(name: String): Boolean {
@@ -163,7 +168,7 @@ class MainActivity : Activity() {
         text = label; textSize = 14f; isAllCaps = false; setTextColor(Color.WHITE)
         minHeight = dp(48); minWidth = dp(160); setPadding(dp(22), 0, dp(22), 0)
         stateListAnimator = null
-        background = RippleDrawable(ColorStateList.valueOf(0x30ffffff), surface(blue, 14f), null)
+        uiTheme.bind(this, NativeTheme.Role.PRIMARY, 14)
         setOnClickListener(action)
     }
     private fun attachWeb() {
@@ -191,11 +196,15 @@ class MainActivity : Activity() {
             session.keepAliveChoice.enabled -> "백그라운드 켜짐 설정 저장됨. 실행 대기 중. 눌러서 끄기"
             else -> "백그라운드 실행 꺼짐. 눌러서 켜기"
         }
-        modeButton.setTextColor(if (session.active) blue else muted)
-        modeButton.background = InsetDrawable(surface(if (session.active) Color.rgb(237, 243, 255) else Color.rgb(244, 245, 247), 16f), 0, dp(8), 0, dp(8))
+        uiTheme.bind(modeButton, if (session.active) NativeTheme.Role.MODE_ON else NativeTheme.Role.MODE_OFF, 16)
         statusText.text = session.status
         statusText.visibility = if (session.rendererGone || listOf("실패", "확인해", "중단", "취소", "필요합니다").any { session.status.contains(it) }) View.VISIBLE else View.GONE
         settingsStatus?.text = session.status
+        if (themePageLoads != session.pageLoads) {
+            themePageLoads = session.pageLoads
+            themeMonitor.stop()
+            if (session.foreground) themeMonitor.start()
+        }
         if (session.rendererGone) {
             emptyState.visibility = View.VISIBLE
             emptyState.bringToFront()
@@ -207,6 +216,7 @@ class MainActivity : Activity() {
         super.onResume()
         updateDialog.resume()
         session.foreground = true
+        themeMonitor.start()
         session.log("앱 화면 복귀")
         (session.webView as? SessionWebView)?.resumeForForeground()
         session.restoreKeepAlive()
@@ -214,6 +224,7 @@ class MainActivity : Activity() {
         updateUi()
     }
     override fun onPause() {
+        themeMonitor.stop()
         updateDialog.pause()
         session.resetKeyboard()
         session.foreground = false
@@ -240,8 +251,8 @@ class MainActivity : Activity() {
         return true
     }
     override fun onDestroy() {
+        themeMonitor.stop()
         updateDialog.destroy()
-        modalRequest++
         appModal?.dismiss(); appModal = null
         // Keep the challenge, but discard entered text and the old Activity's UI.
         dismissAuthDialog()
@@ -343,6 +354,7 @@ class MainActivity : Activity() {
         form.isFocusableInTouchMode = true; form.requestFocus()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
+        uiTheme.watch(dialog)
     }
 
     private fun toggleMode() {
@@ -358,7 +370,7 @@ class MainActivity : Activity() {
             .setMessage("직접 끄기 전까지 설정이 유지됩니다. 새로고침 후에도 유지되며 앱을 다시 열면 자동으로 켜집니다.\n배터리 사용량은 늘어날 수 있습니다.")
             .setPositiveButton("시작") { _, _ ->
                 session.enableKeepAlive()
-            }.setNegativeButton("취소", null).show()
+            }.setNegativeButton("취소", null).show().also { uiTheme.watch(it) }
     }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -373,67 +385,64 @@ class MainActivity : Activity() {
             confirmStart()
         }
     }
-    private val ink = Color.rgb(32, 39, 51)
-    private val muted = Color.rgb(119, 126, 138)
-    private fun surface(color: Int, radius: Float) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(radius.toInt()).toFloat()
-    }
+    private val ink get() = uiTheme.palette.foreground
     private fun iconButton(icon: Int, label: String, action: () -> Unit) = ImageButton(this).apply {
         setImageResource(icon); setColorFilter(ink); contentDescription = label
         setPadding(dp(14), dp(14), dp(14), dp(14))
-        background = RippleDrawable(ColorStateList.valueOf(0x12000000), null, surface(Color.WHITE, 24f))
+        uiTheme.bind(this, NativeTheme.Role.ICON, 24)
         setOnClickListener { action() }
     }
     private fun settingRow(icon: Int, label: String, subtitle: String? = null, action: () -> Unit): View {
         return LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
             setPadding(dp(14), dp(10), dp(12), dp(10))
-            background = RippleDrawable(ColorStateList.valueOf(0x10000000), null, surface(Color.WHITE, 12f))
+            uiTheme.bind(this, NativeTheme.Role.ROW)
             isClickable = true; isFocusable = true
             addView(ImageView(this@MainActivity).apply {
-                setImageResource(icon); setColorFilter(muted); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setImageResource(icon); uiTheme.bind(this, NativeTheme.Role.ICON_MUTED); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
             val words = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             words.addView(TextView(this@MainActivity).apply {
-                text = label; textSize = 14f; setTextColor(ink)
+                text = label; textSize = 14f; uiTheme.bind(this, NativeTheme.Role.TEXT)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
             if (subtitle != null) words.addView(TextView(this@MainActivity).apply {
-                text = subtitle; textSize = 11f; setTextColor(muted); maxLines = 1
+                text = subtitle; textSize = 11f; uiTheme.bind(this, NativeTheme.Role.MUTED); maxLines = 1
                 ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(0, dp(4), 0, 0)
             })
             addView(words, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_chevron); setColorFilter(muted)
+                setImageResource(R.drawable.ic_chevron); uiTheme.bind(this, NativeTheme.Role.ICON_MUTED)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(16), dp(16)))
             setOnClickListener { action() }
         }
     }
     private fun showSettings() {
+        themeMonitor.refresh()
         if (settingsDialog?.isShowing == true) return
         val dialog = Dialog(this)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(18))
-            background = surface(Color.WHITE, 24f)
+            uiTheme.bind(this, NativeTheme.Role.CARD, 24)
         }
         val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), 0, dp(2)) }
         title.addView(TextView(this).apply {
-            text = "설정"; textSize = 20f; setTextColor(ink)
+            text = "설정"; textSize = 20f; uiTheme.bind(this, NativeTheme.Role.TEXT)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(iconButton(R.drawable.ic_close, "설정 닫기") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(title)
         settingsStatus = TextView(this).apply {
-            text = session.status; textSize = 11f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(14))
+            text = session.status; textSize = 11f; uiTheme.bind(this, NativeTheme.Role.MUTED); setPadding(dp(12), 0, dp(12), dp(14))
         }
         card.addView(settingsStatus)
         card.addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
         card.addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss()
-            withDialogTheme { palette ->
-                val modal = AppModal(this, "화면 새로고침", palette)
+            withDialogTheme {
+                val modal = AppModal(this, "화면 새로고침", uiTheme)
                 modal.body.addView(modal.note("화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다.", 14f))
                 modal.actions("새로고침") { session.reload(this); attachWeb() }
                 showAppModal(modal)
@@ -449,10 +458,10 @@ class MainActivity : Activity() {
             dialog.dismiss(); updateDialog.show()
         })
         card.addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
-        card.addView(View(this).apply { setBackgroundColor(Color.rgb(240, 242, 245)) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        card.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(4) })
         val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val more = TextView(this).apply {
-            text = "문제 해결  ›"; textSize = 12f; setTextColor(muted)
+            text = "문제 해결  ›"; textSize = 12f; uiTheme.bind(this, NativeTheme.Role.MUTED)
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(14), 0)
             minHeight = dp(48); isClickable = true; isFocusable = true
             setOnClickListener {
@@ -481,6 +490,7 @@ class MainActivity : Activity() {
         dialog.setOnDismissListener { if (settingsDialog === dialog) { settingsDialog = null; settingsStatus = null } }
         settingsDialog = dialog
         dialog.show()
+        uiTheme.watch(dialog.window)
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -489,37 +499,26 @@ class MainActivity : Activity() {
             setDimAmount(.25f)
         }
     }
-    private fun withDialogTheme(show: (DialogPalette) -> Unit) {
-        val request = ++modalRequest
-        var delivered = false
-        val handler = Handler(Looper.getMainLooper())
-        fun deliver(palette: DialogPalette) {
-            if (delivered || request != modalRequest) return
-            delivered = true
-            if (!isFinishing && !isDestroyed && session.foreground) show(palette)
-        }
-        val fallback = Runnable { deliver(DialogPalette.from()) }
-        handler.postDelayed(fallback, 250)
+    private fun readNativePalette(done: (DialogPalette?) -> Unit) {
         val web = session.webView
-        if (web == null || !UrlRules.sameOrigin(web.url, session.target)) {
-            handler.removeCallbacks(fallback); deliver(DialogPalette.from()); return
+        val load = session.pageLoads
+        if (web == null || !UrlRules.sameOrigin(web.url, session.target)) { done(null); return }
+        web.evaluateJavascript(themeReadScript) { result ->
+            if (web !== session.webView || load != session.pageLoads) { done(null); return@evaluateJavascript }
+            val palette = try {
+                val json = org.json.JSONObject(result ?: "{}")
+                fun color(name: String): List<Int>? = json.optJSONArray(name)?.let { value ->
+                    if (value.length() != 4) null else (0..3).map { value.getInt(it) }
+                }
+                val bg = color("background"); val fg = color("foreground")
+                if (bg == null && fg == null) null else DialogPalette.from(bg, fg)
+            } catch (_: Exception) { null }
+            done(palette)
         }
-        try {
-            val script = assets.open("dialog-theme.js").bufferedReader().use { it.readText() }
-            web.evaluateJavascript(script) { result ->
-                handler.removeCallbacks(fallback)
-                val palette = try {
-                    val json = org.json.JSONObject(result ?: "{}")
-                    fun color(name: String): List<Int>? = json.optJSONArray(name)?.let { value ->
-                        if (value.length() != 4) null else (0..3).map { value.getInt(it) }
-                    }
-                    DialogPalette.from(color("background"), color("foreground"))
-                } catch (_: Exception) { DialogPalette.from() }
-                deliver(palette)
-            }
-        } catch (_: RuntimeException) {
-            handler.removeCallbacks(fallback); deliver(DialogPalette.from())
-        }
+    }
+    private fun withDialogTheme(show: () -> Unit) {
+        themeMonitor.refresh()
+        if (!isFinishing && !isDestroyed && session.foreground) show()
     }
     private fun showAppModal(modal: AppModal) {
         appModal?.dismiss()
@@ -527,16 +526,16 @@ class MainActivity : Activity() {
         modal.setOnDismissListener { if (appModal === modal) appModal = null }
         modal.show()
     }
-    private fun showNotificationMessages() = withDialogTheme { palette ->
+    private fun showNotificationMessages() = withDialogTheme {
         val messages = NotificationMessages(session.prefs)
-        val modal = AppModal(this, "알림 설정", palette)
+        val modal = AppModal(this, "알림 설정", uiTheme)
         modal.body.addView(modal.note("캐릭터 이름과 사진이 함께 표시됩니다.\n사진을 불러올 수 없으면 기본 아이콘을 사용합니다."),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val translationOnly = modal.option("번역 완료만 받기",
             "답장 알림을 생략하고 베르바·긴르바 번역이 적용되면 알려드립니다.", messages.translationOnly)
         val hideLocked = modal.option("잠금화면에서 알림 숨기기",
             "이름·내용·사진을 포함한 알림 전체를 숨깁니다. 끄면 휴대폰의 알림 설정을 따릅니다.", messages.hideOnLockScreen)
-        modal.body.addView(View(this).apply { setBackgroundColor(palette.line) },
+        modal.body.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(4) })
         val reply = modal.field("답장 알림 문구", messages.reply)
         val translation = modal.field("번역 알림 문구", messages.translation)
@@ -576,7 +575,7 @@ class MainActivity : Activity() {
                     if (session.webView?.url != null) {
                         AlertDialog.Builder(this).setTitle("다른 서버로 연결")
                             .setMessage("현재 웹 화면과 진행 중인 작업이 종료됩니다. 접속 주소를 변경하시겠어요?")
-                            .setPositiveButton("변경") { _, _ -> connect() }.setNegativeButton("취소",null).show()
+                            .setPositiveButton("변경") { _, _ -> connect() }.setNegativeButton("취소",null).show().also { uiTheme.watch(it) }
                     } else connect()
                 } catch (e: IllegalArgumentException) { field.error = e.message }
                 catch (e: IllegalStateException) { field.error = e.message }
@@ -584,6 +583,7 @@ class MainActivity : Activity() {
         }
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         dialog.show()
+        uiTheme.watch(dialog)
     }
     private fun showDiagnostics() {
         session.sample {
@@ -594,7 +594,7 @@ class MainActivity : Activity() {
                 .setView(ScrollView(this).apply { addView(text) })
                 .setPositiveButton("복사") { _, _ ->
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SillyTavern 진단",report)); toast("진단 기록을 복사했습니다.")
-                }.setNegativeButton("닫기",null).show()
+                }.setNegativeButton("닫기",null).show().also { uiTheme.watch(it) }
         }
     }
     @Suppress("DEPRECATION")
