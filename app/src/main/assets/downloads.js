@@ -14,12 +14,12 @@
   }
   function request(kind, values) {
     return new Promise((resolve, reject) => {
-      if (!port) { reject(Error('앱 저장 기능 연결을 기다린 뒤 다시 눌러 줘.')); return; }
+      if (!port) { reject(Error('앱 저장 기능 연결을 기다린 뒤 다시 눌러 주세요.')); return; }
       const req = String(++sequence);
-      const timer = setTimeout(() => { pending.delete(req); reject(Error('저장 준비 시간이 초과됐어. 다시 눌러 줘.')); }, 60000);
+      const timer = setTimeout(() => { pending.delete(req); reject(Error('저장 준비 시간이 초과되었습니다. 다시 눌러 주세요.')); }, 60000);
       pending.set(req, {resolve,reject,timer});
       try { port.postMessage(JSON.stringify({v:1,token,req,kind,...values})); }
-      catch (_) { clearTimeout(timer); pending.delete(req); reject(Error('저장 연결이 끊겼어. 다시 눌러 줘.')); }
+      catch (_) { clearTimeout(timer); pending.delete(req); reject(Error('저장 연결이 끊겼습니다. 다시 눌러 주세요.')); }
     });
   }
   window.addEventListener('message', event => {
@@ -29,7 +29,7 @@
       let reply; try { reply = JSON.parse(event.data); } catch (_) { return; }
       const item = pending.get(reply.req); if (!item) return;
       pending.delete(reply.req); clearTimeout(item.timer);
-      if (reply.ok) item.resolve(); else item.reject(Error(reply.error || '파일을 저장하지 못했어.'));
+      if (reply.ok) item.resolve(); else item.reject(Error(reply.error || '파일을 저장하지 못했습니다.'));
     };
     port.start?.();
   });
@@ -43,29 +43,29 @@
     return /filename\s*=\s*"([^"]+)"/i.exec(value || '')?.[1] || /filename\s*=\s*([^;]+)/i.exec(value || '')?.[1]?.trim() || '';
   }
   async function readResponse(response) {
-    if (!response.ok) throw Error(`파일을 불러오지 못했어 (${response.status}).`);
-    if (Number(response.headers.get('content-length')) > MAX) throw Error('64MB 이하 파일만 저장할 수 있어.');
+    if (!response.ok) throw Error(`파일을 불러오지 못했습니다 (${response.status}).`);
+    if (Number(response.headers.get('content-length')) > MAX) throw Error('64MB 이하 파일만 저장할 수 있습니다.');
     const reader = response.body?.getReader();
-    if (!reader) { const blob = await response.blob(); if (blob.size > MAX) throw Error('64MB 이하 파일만 저장할 수 있어.'); return blob; }
+    if (!reader) { const blob = await response.blob(); if (blob.size > MAX) throw Error('64MB 이하 파일만 저장할 수 있습니다.'); return blob; }
     const parts = []; let size = 0;
     try {
-      while (true) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX) throw Error('64MB 이하 파일만 저장할 수 있어.'); parts.push(value); }
+      while (true) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX) throw Error('64MB 이하 파일만 저장할 수 있습니다.'); parts.push(value); }
     } catch (error) { await reader.cancel().catch(() => {}); throw error; }
     return new Blob(parts, {type:response.headers.get('content-type') || 'application/octet-stream'});
   }
   async function save(url, name = '', imageOnly = false) {
-    if (busy) { notify('앞의 파일을 준비하고 있어. 잠깐만 기다려 줘.'); return; }
-    if (!allowed(url)) { notify('이 이미지 주소는 저장할 수 없어.'); return; }
+    if (busy) { notify('앞의 파일을 준비하고 있습니다. 잠깐만 기다려 주세요.'); return; }
+    if (!allowed(url)) { notify('이 이미지 주소는 저장할 수 없습니다.'); return; }
     busy = true;
     const id = crypto.randomUUID ? crypto.randomUUID() : `file-${Date.now()}-${++sequence}`;
     try {
       // Start fetching synchronously: callers may revoke a blob URL right after anchor.click().
       const responsePromise = fetch(url, {credentials:'same-origin'});
-      notify('파일을 준비하고 있어…');
+      notify('파일을 준비하고 있습니다…');
       const response = await responsePromise;
       const blob = await readResponse(response);
-      if (!blob.size) throw Error('빈 파일이라 저장하지 않았어.');
-      if (imageOnly && !blob.type.startsWith('image/')) throw Error('이미지 대신 다른 응답이 왔어. 로그인 상태를 확인해 줘.');
+      if (!blob.size) throw Error('빈 파일이므로 저장하지 않았습니다.');
+      if (imageOnly && !blob.type.startsWith('image/')) throw Error('이미지 대신 다른 응답을 받았습니다. 로그인 상태를 확인해 주세요.');
       let fallback = '';
       if (/^https?:/i.test(url)) { try { fallback = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop()); } catch (_) {} }
       await request('begin', {id,size:blob.size,name:name || dispositionName(response.headers.get('content-disposition')) || fallback,mime:blob.type});
@@ -79,7 +79,7 @@
       document.getElementById('__flight_download_notice')?.remove();
     } catch (error) {
       try { port?.postMessage(JSON.stringify({v:1,token,req:'cancel',kind:'cancel',id})); } catch (_) {}
-      notify(error instanceof TypeError ? '파일을 가져오지 못했어. 연결이나 외부 사이트의 다운로드 제한을 확인해 줘.' : error.message);
+      notify(error instanceof TypeError ? '파일을 가져오지 못했습니다. 연결이나 외부 사이트의 다운로드 제한을 확인해 주세요.' : error.message);
     } finally { busy = false; }
   }
   function isDownload(anchor) { return anchor instanceof HTMLAnchorElement && anchor.hasAttribute('download') && allowed(anchor.href); }
@@ -110,7 +110,7 @@
     saveSelected() { if (menuImage) void save(menuImage, '', true); },
     reconnect(next) {
       port?.close(); port = null; token = next;
-      for (const item of pending.values()) { clearTimeout(item.timer); item.reject(Error('페이지 연결이 바뀌었어. 다시 눌러 줘.')); } pending.clear();
+      for (const item of pending.values()) { clearTimeout(item.timer); item.reject(Error('페이지 연결이 변경되었습니다. 다시 눌러 주세요.')); } pending.clear();
     }
   };
 })();

@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private var imageDialog: AlertDialog? = null
     private var saveDialog: SaveFileDialog? = null
     private var authDialog: AlertDialog? = null
+    private var appModal: AppModal? = null
+    private var modalRequest = 0
     private var authDialogId: Long? = null
     private var authUsername: EditText? = null
     private var authPassword: EditText? = null
@@ -104,7 +106,7 @@ class MainActivity : Activity() {
             addView(ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(80), dp(80)))
             addView(TextView(this@MainActivity).apply { text = "SillyTavern에 연결"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(29,43,69)) })
             addView(TextView(this@MainActivity).apply {
-                text = "터먹스에서 실리를 켜고\n접속 주소를 입력해 줘."
+                text = "터먹스에서 실리를 켜고\n접속 주소를 입력해 주세요."
                 textSize = 14f; gravity = Gravity.CENTER; setLineSpacing(dp(4).toFloat(), 1f); setTextColor(Color.rgb(100,113,133)); setPadding(0,dp(18),0,dp(22))
             })
             addView(button("접속 주소 입력") { showAddress() })
@@ -153,7 +155,7 @@ class MainActivity : Activity() {
             }, 42)
             return true
         } catch (_: ActivityNotFoundException) {
-            toast("파일을 저장할 앱을 찾지 못했어.")
+            toast("파일을 저장할 앱을 찾지 못했습니다.")
             return false
         }
     }
@@ -192,7 +194,7 @@ class MainActivity : Activity() {
         modeButton.setTextColor(if (session.active) blue else muted)
         modeButton.background = InsetDrawable(surface(if (session.active) Color.rgb(237, 243, 255) else Color.rgb(244, 245, 247), 16f), 0, dp(8), 0, dp(8))
         statusText.text = session.status
-        statusText.visibility = if (session.rendererGone || listOf("실패", "확인해", "중단", "취소", "필요해").any { session.status.contains(it) }) View.VISIBLE else View.GONE
+        statusText.visibility = if (session.rendererGone || listOf("실패", "확인해", "중단", "취소", "필요합니다").any { session.status.contains(it) }) View.VISIBLE else View.GONE
         settingsStatus?.text = session.status
         if (session.rendererGone) {
             emptyState.visibility = View.VISIBLE
@@ -239,6 +241,8 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         updateDialog.destroy()
+        modalRequest++
+        appModal?.dismiss(); appModal = null
         // Keep the challenge, but discard entered text and the old Activity's UI.
         dismissAuthDialog()
         pendingFiles?.onReceiveValue(null); pendingFiles = null
@@ -304,7 +308,7 @@ class MainActivity : Activity() {
             addView(username); addView(password); addView(remember)
         }
         val dialog = AlertDialog.Builder(this).setTitle("실리 서버 로그인")
-            .setMessage("${request.host}\n\n삼성브라우저에서 이 서버에 접속할 때 쓰는 아이디·비밀번호를 입력해 줘.")
+            .setMessage("${request.host}\n\n삼성브라우저에서 이 서버에 접속할 때 쓰는 아이디·비밀번호를 입력해 주세요.")
             .setView(form)
             .setPositiveButton("로그인", null)
             .setNegativeButton("취소") { _, _ -> session.cancelHttpAuth(request.id) }
@@ -324,7 +328,7 @@ class MainActivity : Activity() {
         }
         dialog.setOnShowListener {
             val submit = {
-                if (username.text.isEmpty()) username.error = "아이디를 입력해 줘."
+                if (username.text.isEmpty()) username.error = "아이디를 입력해 주세요."
                 else {
                     session.submitHttpAuth(request.id, username.text.toString(), password.text.toString(), remember.isChecked)
                     username.text.clear(); password.text.clear()
@@ -343,7 +347,7 @@ class MainActivity : Activity() {
 
     private fun toggleMode() {
         if (session.keepAliveChoice.enabled || session.active) { session.disableKeepAlive(); return }
-        if (session.webView?.url == null || session.rendererGone) { toast("먼저 실리에 연결해 줘."); return }
+        if (session.webView?.url == null || session.rendererGone) { toast("먼저 실리에 연결해 주세요."); return }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             pendingStart = true
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 20)
@@ -351,7 +355,7 @@ class MainActivity : Activity() {
     }
     private fun confirmStart() {
         AlertDialog.Builder(this).setTitle("백그라운드 실행")
-            .setMessage("한 번 켜면 직접 끌 때까지 설정을 기억해. 새로고침 후에도 유지하고 앱을 다시 열면 자동으로 켜져.\n배터리 사용량은 늘어날 수 있어.")
+            .setMessage("직접 끄기 전까지 설정이 유지됩니다. 새로고침 후에도 유지되며 앱을 다시 열면 자동으로 켜집니다.\n배터리 사용량은 늘어날 수 있습니다.")
             .setPositiveButton("시작") { _, _ ->
                 session.enableKeepAlive()
             }.setNegativeButton("취소", null).show()
@@ -360,12 +364,12 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 43) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) saveDialog?.retryAfterPermission()
-            else toast("바로 저장하려면 저장 권한이 필요해. ‘다른 위치에 저장’도 사용할 수 있어.")
+            else toast("바로 저장하려면 저장 권한이 필요합니다. ‘다른 위치에 저장’도 사용할 수 있습니다.")
             return
         }
         if (requestCode == 20 && pendingStart) {
             pendingStart = false
-            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) toast("알림을 허용해야 답장·번역 완료 알림을 받을 수 있어.")
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) toast("알림을 허용해야 답장·번역 완료 알림을 받을 수 있습니다.")
             confirmStart()
         }
     }
@@ -428,10 +432,12 @@ class MainActivity : Activity() {
         card.addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
         card.addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss()
-            AlertDialog.Builder(this).setTitle("화면을 새로고침할까?")
-                .setMessage("진행 중인 답장·번역 작업이 끊길 수 있어.")
-                .setPositiveButton("새로고침") { _, _ -> session.reload(this); attachWeb() }
-                .setNegativeButton("취소", null).show()
+            withDialogTheme { palette ->
+                val modal = AppModal(this, "화면 새로고침", palette)
+                modal.body.addView(modal.note("화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다.", 14f))
+                modal.actions("새로고침") { session.reload(this); attachWeb() }
+                showAppModal(modal)
+            }
         })
         card.addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
@@ -457,17 +463,11 @@ class MainActivity : Activity() {
             }
         }
         card.addView(more)
-        advanced.addView(settingRow(R.drawable.ic_settings, "프롬프트 창 화면 안정화",
-            if (session.promptRenderStable) "켜짐 · 편집창 블러와 투명 효과 줄이기" else "꺼짐 · 실리 테마 효과 그대로") {
-            session.setPromptRenderStable(!session.promptRenderStable)
-            dialog.dismiss()
-            showSettings()
-        })
         advanced.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
         advanced.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
             dialog.dismiss()
             session.forgetSavedLogin()
-            toast("저장된 로그인을 지웠어. 다음 실행 때 다시 로그인해 줘.")
+            toast("저장된 로그인 정보를 삭제했습니다. 다음 실행 때 다시 로그인해 주세요.")
         })
         card.addView(advanced)
         val limit = (resources.displayMetrics.heightPixels * .8f).toInt()
@@ -489,99 +489,93 @@ class MainActivity : Activity() {
             setDimAmount(.25f)
         }
     }
-    private fun showNotificationMessages() {
+    private fun withDialogTheme(show: (DialogPalette) -> Unit) {
+        val request = ++modalRequest
+        var delivered = false
+        val handler = Handler(Looper.getMainLooper())
+        fun deliver(palette: DialogPalette) {
+            if (delivered || request != modalRequest) return
+            delivered = true
+            if (!isFinishing && !isDestroyed && session.foreground) show(palette)
+        }
+        val fallback = Runnable { deliver(DialogPalette.from()) }
+        handler.postDelayed(fallback, 250)
+        val web = session.webView
+        if (web == null || !UrlRules.sameOrigin(web.url, session.target)) {
+            handler.removeCallbacks(fallback); deliver(DialogPalette.from()); return
+        }
+        try {
+            val script = assets.open("dialog-theme.js").bufferedReader().use { it.readText() }
+            web.evaluateJavascript(script) { result ->
+                handler.removeCallbacks(fallback)
+                val palette = try {
+                    val json = org.json.JSONObject(result ?: "{}")
+                    fun color(name: String): List<Int>? = json.optJSONArray(name)?.let { value ->
+                        if (value.length() != 4) null else (0..3).map { value.getInt(it) }
+                    }
+                    DialogPalette.from(color("background"), color("foreground"))
+                } catch (_: Exception) { DialogPalette.from() }
+                deliver(palette)
+            }
+        } catch (_: RuntimeException) {
+            handler.removeCallbacks(fallback); deliver(DialogPalette.from())
+        }
+    }
+    private fun showAppModal(modal: AppModal) {
+        appModal?.dismiss()
+        appModal = modal
+        modal.setOnDismissListener { if (appModal === modal) appModal = null }
+        modal.show()
+    }
+    private fun showNotificationMessages() = withDialogTheme { palette ->
         val messages = NotificationMessages(session.prefs)
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), dp(12))
+        val modal = AppModal(this, "알림 설정", palette)
+        modal.body.addView(modal.note("캐릭터 이름과 사진이 함께 표시됩니다.\n사진을 불러올 수 없으면 기본 아이콘을 사용합니다."),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val translationOnly = modal.option("번역 완료만 받기",
+            "답장 알림을 생략하고 베르바·긴르바 번역이 적용되면 알려드립니다.", messages.translationOnly)
+        val hideLocked = modal.option("잠금화면에서 알림 숨기기",
+            "이름·내용·사진을 포함한 알림 전체를 숨깁니다. 끄면 휴대폰의 알림 설정을 따릅니다.", messages.hideOnLockScreen)
+        modal.body.addView(View(this).apply { setBackgroundColor(palette.line) },
+            LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(4) })
+        val reply = modal.field("답장 알림 문구", messages.reply)
+        val translation = modal.field("번역 알림 문구", messages.translation)
+        modal.body.addView(modal.note("빈칸으로 저장하면 기본 문구를 사용합니다."),
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        modal.body.addView(modal.action("기본 문구로 되돌리기") {
+            reply.setText(NotificationMessages.DEFAULT_REPLY)
+            translation.setText(NotificationMessages.DEFAULT_TRANSLATION)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        modal.actions("저장") {
+            messages.save(reply.text.toString(), translation.text.toString())
+            messages.saveOptions(translationOnly.isChecked, hideLocked.isChecked)
+            session.refreshNotificationOptions()
+            toast("저장했습니다. 다음 알림부터 적용됩니다.")
         }
-        form.addView(TextView(this).apply {
-            text = "위에는 캐릭터 이름, 아래에는 저장한 문구가 표시돼.\n빈칸으로 저장하면 기본 문구를 사용해."
-            textSize = 13f; setTextColor(muted)
-            setPadding(0, 0, 0, dp(12))
-        })
-        fun messageField(label: String, value: String): EditText {
-            val labelView = TextView(this).apply {
-                text = label; textSize = 14f; setTextColor(ink)
-                setPadding(0, dp(12), 0, dp(4))
-            }
-            form.addView(labelView)
-            val field = EditText(this).apply {
-                id = View.generateViewId()
-                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                minLines = 2; maxLines = 4; gravity = Gravity.TOP or Gravity.START
-                textSize = 15f; setTextColor(ink); setText(value)
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = surface(Color.rgb(245, 247, 250), 12f)
-            }
-            labelView.labelFor = field.id
-            form.addView(field, LinearLayout.LayoutParams(-1, -2))
-            return field
-        }
-        form.addView(TextView(this).apply {
-            text = "캐릭터 프사는 자동으로 표시돼. 가져올 수 없으면 기본 아이콘을 사용해."
-            textSize = 12f; setTextColor(muted)
-        })
-        val translationOnly = CheckBox(this).apply {
-            text = "답장 알림 생략 · 번역 완료만 받기"; isChecked = messages.translationOnly
-        }
-        val hideLocked = CheckBox(this).apply {
-            text = "잠금화면에서 이름 · 내용 · 프사 숨기기"; isChecked = messages.hideOnLockScreen
-        }
-        form.addView(translationOnly)
-        form.addView(TextView(this).apply {
-            text = "번역 완료만 켜면 베르바·긴르바의 번역이 적용될 때만 알려 줘. 번역하지 않은 답장은 알림이 없어."
-            textSize = 12f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(8))
-        })
-        form.addView(hideLocked)
-        form.addView(TextView(this).apply {
-            text = "켜면 잠금화면에는 이 알림 자체가 표시되지 않아. 끄면 Android의 잠금화면 알림 설정을 따라."
-            textSize = 12f; setTextColor(muted); setPadding(dp(12), 0, dp(12), dp(8))
-        })
-        val reply = messageField("답장 알림", messages.reply)
-        val translation = messageField("번역 알림", messages.translation)
-        val dialog = AlertDialog.Builder(this).setTitle("알림 설정")
-            .setView(ScrollView(this).apply { addView(form) })
-            .setPositiveButton("저장") { _, _ ->
-                messages.save(reply.text.toString(), translation.text.toString())
-                messages.saveOptions(translationOnly.isChecked, hideLocked.isChecked)
-                session.refreshNotificationOptions()
-                toast("저장했어. 다음 알림부터 적용돼.")
-            }
-            .setNegativeButton("취소", null)
-            .setNeutralButton("기본 문구", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                reply.setText(NotificationMessages.DEFAULT_REPLY)
-                translation.setText(NotificationMessages.DEFAULT_TRANSLATION)
-            }
-        }
-        form.isFocusableInTouchMode = true; form.requestFocus()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        dialog.show()
+        showAppModal(modal)
     }
     private fun showAddress() {
-        if (session.active || session.keepAliveChoice.starting) { toast("유지 모드를 끈 다음 주소를 바꿔 줘."); return }
+        if (session.active || session.keepAliveChoice.starting) { toast("유지 모드를 끈 다음 주소를 변경해 주세요."); return }
         val field = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(); setText(session.target); selectAll(); setPadding(dp(20),dp(12),dp(20),dp(12))
         }
         val dialog = AlertDialog.Builder(this).setTitle("접속 주소")
-            .setMessage("같은 폰에서 기본 포트를 쓰면 http://127.0.0.1:8000/ 이야. 삼성브라우저에서 쓰던 실리 주소를 입력해도 돼.")
+            .setMessage("같은 휴대폰에서 기본 포트를 사용하면 http://127.0.0.1:8000/ 입니다. 브라우저에서 사용하던 실리 주소를 입력하셔도 됩니다.")
             .setView(field).setPositiveButton("연결", null).setNegativeButton("취소",null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 try {
                     val target = UrlRules.normalize(field.text.toString())
                     if (session.webView?.url != null && target == session.target && !session.rendererGone) {
-                        dialog.dismiss(); toast("이미 같은 실리가 열려 있어. 새로고침은 메뉴에서 해 줘."); return@setOnClickListener
+                        dialog.dismiss(); toast("이미 같은 실리가 열려 있습니다. 새로고침은 메뉴에서 해 주세요."); return@setOnClickListener
                     }
                     val connect = {
                         session.connect(this, target); attachWeb(); dialog.dismiss()
                     }
                     if (session.webView?.url != null) {
                         AlertDialog.Builder(this).setTitle("다른 서버로 연결")
-                            .setMessage("현재 웹 화면과 진행 중인 작업이 종료돼. 주소를 바꿀까?")
+                            .setMessage("현재 웹 화면과 진행 중인 작업이 종료됩니다. 접속 주소를 변경하시겠어요?")
                             .setPositiveButton("변경") { _, _ -> connect() }.setNegativeButton("취소",null).show()
                     } else connect()
                 } catch (e: IllegalArgumentException) { field.error = e.message }
@@ -599,7 +593,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("진단 기록")
                 .setView(ScrollView(this).apply { addView(text) })
                 .setPositiveButton("복사") { _, _ ->
-                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SillyTavern 진단",report)); toast("진단 기록을 복사했어.")
+                    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SillyTavern 진단",report)); toast("진단 기록을 복사했습니다.")
                 }.setNegativeButton("닫기",null).show()
         }
     }

@@ -72,7 +72,7 @@ class SaveFileDialog(
         label.labelFor = name.id
         card.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         card.addView(TextView(context).apply {
-            text = "다운로드 폴더에 저장돼"; textSize = 12f; setTextColor(muted)
+            text = "다운로드 폴더에 저장됩니다."; textSize = 12f; setTextColor(muted)
             setPadding(0, dp(10), 0, dp(16))
         })
         saveButton = Button(context).apply {

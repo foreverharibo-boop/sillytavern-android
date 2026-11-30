@@ -42,7 +42,7 @@ class AppUpdater(private val app: Context) {
         dir.listFiles()?.forEach { it.delete() }
         if (installId >= 0) {
             if (code(ownInfo) >= prefs.getLong("target", Long.MAX_VALUE) || installer.getSessionInfo(installId) == null) clearInstall()
-            else state = State(Phase.INSTALLING, "이전 설치가 아직 끝나지 않았어. 필요하면 다시 시도해줘.")
+            else state = State(Phase.INSTALLING, "이전 설치가 아직 완료되지 않았습니다. 필요하면 다시 시도해 주세요.")
         }
     }
     private fun publish(next: State) { state = next; listener?.invoke() }
@@ -51,7 +51,7 @@ class AppUpdater(private val app: Context) {
         if (state.phase in setOf(Phase.CHECKING, Phase.DOWNLOADING, Phase.STAGING, Phase.CONFIRM, Phase.INSTALLING)) return
         ready?.delete(); ready = null; candidate = null
         val run = ++generation
-        publish(State(Phase.CHECKING, "새 버전을 확인하고 있어…"))
+        publish(State(Phase.CHECKING, "새 버전을 확인하고 있습니다…"))
         worker.execute {
             try {
                 val conn = open(UpdatePolicy.API, null)
@@ -60,10 +60,10 @@ class AppUpdater(private val app: Context) {
                         val out = java.io.ByteArrayOutputStream()
                         val buffer = ByteArray(8192)
                         while (true) {
-                            if (generation != run) throw IOException("업데이트를 취소했어.")
+                            if (generation != run) throw IOException("업데이트를 취소했습니다.")
                             val count = stream.read(buffer)
                             if (count < 0) break
-                            if (out.size() + count > 2 * 1024 * 1024) throw IOException("업데이트 목록이 너무 커서 읽지 못했어.")
+                            if (out.size() + count > 2 * 1024 * 1024) throw IOException("업데이트 목록이 너무 커서 읽지 못했습니다.")
                             out.write(buffer, 0, count)
                         }
                         out.toString("UTF-8")
@@ -83,7 +83,7 @@ class AppUpdater(private val app: Context) {
                 main.post {
                     if (generation != run) return@post
                     candidate = found
-                    publish(if (found == null) State(Phase.CURRENT, "지금 받을 수 있는 최신 버전이야.") else State(Phase.AVAILABLE))
+                    publish(if (found == null) State(Phase.CURRENT, "현재 설치 가능한 최신 버전입니다.") else State(Phase.AVAILABLE))
                 }
             } catch (e: Exception) { fail(run, e) }
         }
@@ -92,7 +92,7 @@ class AppUpdater(private val app: Context) {
         if (state.phase != Phase.AVAILABLE) return
         val item = candidate ?: return
         val run = ++generation
-        publish(State(Phase.DOWNLOADING, "업데이트를 받고 있어…"))
+        publish(State(Phase.DOWNLOADING, "업데이트를 받고 있습니다…"))
         worker.execute {
             val file = File(dir, "$run.apk.part")
             try {
@@ -100,7 +100,7 @@ class AppUpdater(private val app: Context) {
                 try {
                     conn.inputStream.use { input -> file.outputStream().use { output ->
                         UpdatePolicy.copyVerified(input, output, item.asset.size, item.asset.digest, { generation != run }) { percent ->
-                            main.post { if (generation == run) publish(State(Phase.DOWNLOADING, "업데이트를 받고 있어…", percent)) }
+                            main.post { if (generation == run) publish(State(Phase.DOWNLOADING, "업데이트를 받고 있습니다…", percent)) }
                         }
                     } }
                 } finally { conn.disconnect(); if (connection === conn) connection = null }
@@ -114,11 +114,11 @@ class AppUpdater(private val app: Context) {
     }
     private fun validateApk(file: File, item: UpdatePolicy.Candidate): PackageInfo {
         val info = app.packageManager.getPackageArchiveInfo(file.absolutePath, signerFlags())
-            ?: throw IOException("설치 파일을 읽지 못했어.")
+            ?: throw IOException("설치 파일을 읽지 못했습니다.")
         val own = ownInfo
         if (info.packageName != app.packageName || code(info) <= code(own) || UpdatePolicy.version(info.versionName ?: "") != item.version)
-            throw IOException("이 앱에 맞는 새 버전이 아니야.")
-        if (!UpdatePolicy.sameSigners(signers(own), signers(info))) throw IOException("기존 앱과 서명이 달라서 업데이트를 중단했어.")
+            throw IOException("이 앱에 맞는 새 버전이 아닙니다.")
+        if (!UpdatePolicy.sameSigners(signers(own), signers(info))) throw IOException("기존 앱과 서명이 달라서 업데이트를 중단했습니다.")
         return info
     }
     private fun signerFlags() = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
@@ -130,7 +130,7 @@ class AppUpdater(private val app: Context) {
         if (state.phase != Phase.READY || !canInstall()) return
         val file = ready ?: return; val item = candidate ?: return
         val run = ++generation
-        publish(State(Phase.STAGING, "설치 화면을 준비하고 있어…"))
+        publish(State(Phase.STAGING, "설치 화면을 준비하고 있습니다…"))
         worker.execute {
             var created = -1
             try {
@@ -153,13 +153,13 @@ class AppUpdater(private val app: Context) {
                     ready = null; installId = id
                     // Persist before commit: callbacks may start a fresh process after an update or a kill.
                     if (!prefs.edit().putInt("session", id).putLong("target", code(info)).commit()) {
-                        abandon(id); clearInstall(); publish(State(Phase.ERROR, "설치 준비를 저장하지 못했어. 다시 시도해줘.")); return@post
+                        abandon(id); clearInstall(); publish(State(Phase.ERROR, "설치 준비를 저장하지 못했습니다. 다시 시도해 주세요.")); return@post
                     }
                     try {
                         val callback = Intent(app, UpdateInstallReceiver::class.java).setAction("${app.packageName}.UPDATE_RESULT")
                         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
                         val pending = PendingIntent.getBroadcast(app, id, callback, flags)
-                        publish(State(Phase.INSTALLING, "설치 확인창을 기다리고 있어…"))
+                        publish(State(Phase.INSTALLING, "설치 확인창을 기다리고 있습니다…"))
                         installer.openSession(id).use { it.commit(pending.intentSender) }
                     } catch (e: Exception) { abandon(id); clearInstall(); fail(run, e) }
                 }
@@ -175,20 +175,20 @@ class AppUpdater(private val app: Context) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 @Suppress("DEPRECATION") val next = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (next == null) { retryInstall(); return }
-                confirmation = next; publish(State(Phase.CONFIRM, "설치창에서 ‘업데이트’를 눌러줘."))
+                confirmation = next; publish(State(Phase.CONFIRM, "설치창에서 ‘업데이트’를 눌러 주세요."))
             }
-            PackageInstaller.STATUS_SUCCESS -> { clearInstall(); publish(State(Phase.CURRENT, "업데이트가 완료됐어.")) }
+            PackageInstaller.STATUS_SUCCESS -> { clearInstall(); publish(State(Phase.CURRENT, "업데이트가 완료되었습니다.")) }
             else -> {
                 val cancelled = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1) == PackageInstaller.STATUS_FAILURE_ABORTED
                 abandon(installId); clearInstall()
-                publish(State(Phase.ERROR, if (cancelled) "설치를 취소했어. 필요할 때 다시 업데이트해줘." else "설치하지 못했어. 저장 공간과 휴대폰의 설치 허용 설정을 확인해줘."))
+                publish(State(Phase.ERROR, if (cancelled) "설치를 취소했습니다. 필요할 때 다시 업데이트해 주세요." else "설치하지 못했습니다. 저장 공간과 휴대폰의 설치 허용 설정을 확인해 주세요."))
             }
         }
     }
     fun takeConfirmation(): Intent? {
         val intent = confirmation ?: return null
         confirmation = null
-        publish(State(Phase.INSTALLING, "시스템 설치창에서 업데이트를 확인해줘."))
+        publish(State(Phase.INSTALLING, "시스템 설치창에서 업데이트를 확인해 주세요."))
         return intent
     }
     fun retryInstall() {
@@ -207,7 +207,7 @@ class AppUpdater(private val app: Context) {
         main.post {
             if (generation == run) {
                 ready?.delete(); ready = null
-                val message = if (e is IOException && e.message?.any { it in '\uAC00'..'\uD7A3' } == true) e.message!! else "업데이트를 확인하거나 받지 못했어. 인터넷 연결을 확인하고 다시 시도해줘."
+                val message = if (e is IOException && e.message?.any { it in '\uAC00'..'\uD7A3' } == true) e.message!! else "업데이트를 확인하거나 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요."
                 publish(State(Phase.ERROR, message))
             }
         }
@@ -216,8 +216,8 @@ class AppUpdater(private val app: Context) {
         var url = start
         repeat(6) {
             if (downloadOrigin == null) {
-                if (url != UpdatePolicy.API) throw IOException("업데이트 주소를 확인하지 못했어.")
-            } else if (!UpdatePolicy.allowedDownload(url, downloadOrigin)) throw IOException("허용되지 않은 업데이트 주소야.")
+                if (url != UpdatePolicy.API) throw IOException("업데이트 주소를 확인하지 못했습니다.")
+            } else if (!UpdatePolicy.allowedDownload(url, downloadOrigin)) throw IOException("허용되지 않은 업데이트 주소입니다.")
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false; connectTimeout = 20_000; readTimeout = 30_000; useCaches = false
                 setRequestProperty("User-Agent", "SillyTavern-Android-Updater")
@@ -227,15 +227,15 @@ class AppUpdater(private val app: Context) {
             val code = try { conn.responseCode } catch (e: Exception) { conn.disconnect(); throw e }
             if (code in setOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location"); conn.disconnect()
-                if (location == null) throw IOException("업데이트 주소를 찾지 못했어.")
+                if (location == null) throw IOException("업데이트 주소를 찾지 못했습니다.")
                 url = URI(url).resolve(location).toString()
             } else if (code == 200) return conn
             else {
                 conn.disconnect()
-                throw IOException(if (code == 403 || code == 429) "업데이트 확인 요청이 잠시 제한됐어. 조금 뒤에 다시 확인해줘." else "업데이트 서버에 연결하지 못했어. 잠시 후 다시 시도해줘.")
+                throw IOException(if (code == 403 || code == 429) "업데이트 확인 요청이 잠시 제한되었습니다. 조금 뒤에 다시 확인해 주세요." else "업데이트 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.")
             }
         }
-        throw IOException("업데이트 주소 이동이 너무 많아.")
+        throw IOException("업데이트 주소 이동이 너무 많습니다.")
     }
 }
 

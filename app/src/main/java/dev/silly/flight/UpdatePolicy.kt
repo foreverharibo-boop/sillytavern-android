@@ -23,7 +23,7 @@ object UpdatePolicy {
         return Version(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].isNotEmpty())
     }
     fun select(releases: List<Release>, installed: String, parallelInstall: Boolean = false): Candidate? {
-        val current = version(installed) ?: throw IOException("현재 앱 버전을 확인하지 못했어.")
+        val current = version(installed) ?: throw IOException("현재 앱 버전을 확인하지 못했습니다.")
         return releases.mapNotNull { release ->
             val v = version(release.tag) ?: return@mapNotNull null
             if (release.draft || v <= current) return@mapNotNull null
@@ -51,17 +51,17 @@ object UpdatePolicy {
         val buffer = ByteArray(64 * 1024)
         var total = 0L; var lastPercent = -1
         while (true) {
-            if (cancelled()) throw IOException("업데이트를 취소했어.")
+            if (cancelled()) throw IOException("업데이트를 취소했습니다.")
             val count = input.read(buffer)
             if (count < 0) break
             total += count
-            if (total > size) throw IOException("설치 파일 크기가 일치하지 않아.")
+            if (total > size) throw IOException("설치 파일 크기가 일치하지 않습니다.")
             output.write(buffer, 0, count); sha.update(buffer, 0, count)
             val percent = (total * 100 / size).toInt()
             if (percent != lastPercent) { lastPercent = percent; progress(percent) }
         }
-        if (cancelled()) throw IOException("업데이트를 취소했어.")
+        if (cancelled()) throw IOException("업데이트를 취소했습니다.")
         if (total != size || !MessageDigest.isEqual(hex(sha.digest()).toByteArray(), digest.substring(7).lowercase().toByteArray()))
-            throw IOException("설치 파일 확인에 실패했어. 다시 받아줘.")
+            throw IOException("설치 파일 확인에 실패했습니다. 다시 받아 주세요.")
     }
 }

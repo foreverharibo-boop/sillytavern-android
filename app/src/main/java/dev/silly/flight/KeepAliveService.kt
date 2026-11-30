@@ -43,7 +43,7 @@ class KeepAliveService : Service() {
             val notification = Notification.Builder(this, CHANNEL_KEEP)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("SillyTavern · 유지 모드")
-                .setContentText("시간 제한 없이 유지 중 · 누르면 실리로")
+                .setContentText("백그라운드 실행 중 · 누르면 실리로 이동합니다.")
                 .setContentIntent(openApp())
                 .setOngoing(true).setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_SERVICE)
@@ -66,7 +66,7 @@ class KeepAliveService : Service() {
             session.changed()
         } catch (_: RuntimeException) {
             session.keepAliveChoice.startFinished()
-            session.status = "유지 모드를 시작하지 못했어. 앱을 연 상태에서 다시 시도해 줘."
+            session.status = "유지 모드를 시작하지 못했습니다. 앱을 연 상태에서 다시 시도해 주세요."
             session.log("유지 서비스 시작 실패")
             session.changed()
             stopSelf()
@@ -85,7 +85,7 @@ class KeepAliveService : Service() {
             Notification.Builder(this, CHANNEL_TEST)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("SillyTavern · 알림 테스트")
-                .setContentText("눌러서 열어둔 실리 화면으로 돌아가 봐.")
+                .setContentText("알림을 누르면 열려 있는 실리 화면으로 돌아갑니다.")
                 .setContentIntent(openApp()).setAutoCancel(true).build())
         session.log("앱 테스트 알림 표시 · 번역 완료 알림 아님")
     }

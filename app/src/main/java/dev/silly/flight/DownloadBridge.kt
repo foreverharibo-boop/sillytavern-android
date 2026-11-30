@@ -64,12 +64,12 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
                         val kind = event.optString("kind")
                         if (kind == "image") {
                             if (session.foreground && imageMenu != null) { imageMenu?.invoke(""); reply() }
-                            else reply("앱을 연 상태에서 다시 눌러 줘.")
+                            else reply("앱을 연 상태에서 다시 눌러 주세요.")
                             return
                         }
                         if (kind !in setOf("begin","chunk","end","cancel")) return
                         if (kind == "begin" && (!session.foreground || ready != null || writing || pickerOpen)) {
-                            reply("앞의 저장 창을 닫고 앱에서 다시 눌러 줘."); return
+                            reply("앞의 저장 창을 닫고 앱에서 다시 눌러 주세요."); return
                         }
                         timeout?.let(main::removeCallbacks)
                         timeout = Runnable { worker.post { transfer.cancel() } }.also { main.postDelayed(it, 65000) }
@@ -93,13 +93,13 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
                                 main.post { reply() }
                             } catch (_: Exception) {
                                 if (transfer.id == id) transfer.cancel()
-                                main.post { reply("파일 저장 준비에 실패했어. 용량과 저장 공간을 확인해 줘.") }
+                                main.post { reply("파일 저장 준비에 실패했습니다. 용량과 저장 공간을 확인해 주세요.") }
                             }
                         }
                     }
                 })
                 web.postWebMessage(WebMessage(key,arrayOf(channels[1])),Uri.parse(UrlRules.origin(session.target)))
-            } catch (_: RuntimeException) { close(); toast("다운로드 연결에 실패했어. 메뉴에서 다시 연결해 줘.") }
+            } catch (_: RuntimeException) { close(); toast("다운로드 연결에 실패했습니다. 메뉴에서 다시 연결해 주세요.") }
         }
     }
     private fun valid(web: WebView, key: String, page: Int) = token == key && load == page &&
@@ -125,7 +125,7 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
         val web = session.webView ?: return
         if (!session.foreground || !UrlRules.sameOrigin(web.url,session.target) || !safeUrl(url)) return
         web.evaluateJavascript("Boolean(window.__sillyFlightDownloadsV1 && (window.__sillyFlightDownloadsV1.save(${JSONObject.quote(url)},${JSONObject.quote(name)},$imageOnly),true))") {
-            if (it != "true") toast("저장 기능 연결을 기다린 뒤 다시 눌러 줘.")
+            if (it != "true") toast("저장 기능 연결을 기다린 뒤 다시 눌러 주세요.")
         }
     }
     fun complete(uri: Uri?) {
@@ -171,7 +171,7 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
             main.post {
                 writing = false
                 if (!success) ready = item
-                toast(if (success) "저장했어 💗 $location 에서 확인해 줘." else "저장하지 못했어. 다시 시도하거나 다른 위치를 골라 줘.")
+                toast(if (success) "저장했습니다. $location 에서 확인해 주세요." else "저장하지 못했습니다. 다시 시도하거나 다른 위치를 선택해 주세요.")
                 session.changed()
             }
         }

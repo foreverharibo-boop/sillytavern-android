@@ -6,6 +6,17 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class NotificationMessagesTest {
+    @Test fun customMessagesSurviveUpgradeAndBlankMessagesUsePoliteDefaults() {
+        val prefs = preferences()
+        val messages = NotificationMessages(prefs)
+        messages.save("답장했어. 뭐 해? 얼른 와.", "자기야 빨리 와💗")
+        val reopened = NotificationMessages(prefs)
+        assertEquals("답장했어. 뭐 해? 얼른 와.", reopened.reply)
+        assertEquals("자기야 빨리 와💗", reopened.translation)
+        messages.save("  ", "")
+        assertEquals("새 답장이 도착했습니다.", reopened.reply)
+        assertEquals("번역이 완료되었습니다.", reopened.translation)
+    }
     private fun preferences(): SharedPreferences {
         val values = mutableMapOf<String, Any?>()
         val changes = mutableMapOf<String, Any?>()

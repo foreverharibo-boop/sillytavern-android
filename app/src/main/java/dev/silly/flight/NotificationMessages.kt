@@ -27,8 +27,8 @@ class NotificationMessages(private val prefs: SharedPreferences) {
     }
 
     companion object {
-        const val DEFAULT_REPLY = "답장했어. 뭐 해? 얼른 와."
-        const val DEFAULT_TRANSLATION = "다 됐어. 이제 읽어봐."
+        const val DEFAULT_REPLY = "새 답장이 도착했습니다."
+        const val DEFAULT_TRANSLATION = "번역이 완료되었습니다."
         private const val REPLY_KEY = "notification_reply_message"
         private const val TRANSLATION_KEY = "notification_translation_message"
     }

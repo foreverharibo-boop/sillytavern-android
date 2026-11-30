@@ -12,8 +12,8 @@ android {
         manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.1.28-test"
+        versionCode = 30
+        versionName = "0.1.29-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -23,5 +23,9 @@ android {
     // Release APKs are signed outside Gradle; private signing keys are never committed.
     buildTypes { release { isMinifyEnabled = false; isDebuggable = false } }
     lint { abortOnError = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+}

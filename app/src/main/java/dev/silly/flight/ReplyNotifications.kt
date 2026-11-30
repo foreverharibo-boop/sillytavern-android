@@ -48,7 +48,7 @@ class ReplyNotifications(private val context: Context) {
         val hidden = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("SillyTavern")
-            .setContentText("새 알림이 있어")
+            .setContentText("새 알림이 있습니다.")
             .setContentIntent(open).setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .build()

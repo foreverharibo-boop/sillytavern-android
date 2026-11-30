@@ -51,7 +51,7 @@ class UpdateDialog(private val activity: Activity, private val updater: AppUpdat
                             else try {
                                 activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
                             } catch (_: Exception) {
-                                detail?.text = "설정에서 SillyTavern의 ‘이 출처의 앱 설치 허용’을 켜고 돌아와 줘."
+                                detail?.text = "설정에서 SillyTavern의 ‘이 출처의 앱 설치 허용’을 켜고 돌아와 주세요."
                             }
                         }
                         AppUpdater.Phase.CONFIRM -> advance()
@@ -68,10 +68,10 @@ class UpdateDialog(private val activity: Activity, private val updater: AppUpdat
         val state = updater.state; val phase = state.phase
         val version = "현재 ${updater.currentVersion}"
         detail?.text = when (phase) {
-            AppUpdater.Phase.AVAILABLE -> "$version\n새 버전 ${updater.candidate?.tag?.removePrefix("v")}\n\n설치하면 앱이 잠시 종료돼. 답장·번역 작업을 마친 뒤 진행해줘."
-            AppUpdater.Phase.READY -> if (updater.canInstall()) "설치 파일 확인을 마쳤어." else "처음 한 번만 SillyTavern의 ‘이 출처의 앱 설치 허용’을 켜줘. 돌아오면 설치를 이어갈게."
-            AppUpdater.Phase.DOWNLOADING -> "${state.message} ${state.percent}%\n다운로드 폴더에는 파일이 남지 않아."
-            else -> "$version\n\n${state.message.ifEmpty { "새 버전을 확인해줘." }}"
+            AppUpdater.Phase.AVAILABLE -> "$version\n새 버전 ${updater.candidate?.tag?.removePrefix("v")}\n\n설치하면 앱이 잠시 종료됩니다. 답장·번역 작업을 마친 뒤 진행해 주세요."
+            AppUpdater.Phase.READY -> if (updater.canInstall()) "설치 파일 확인을 마쳤습니다." else "처음 한 번만 SillyTavern의 ‘이 출처의 앱 설치 허용’을 켜 주세요. 돌아오시면 설치를 이어서 진행합니다."
+            AppUpdater.Phase.DOWNLOADING -> "${state.message} ${state.percent}%\n다운로드 폴더에는 파일이 남지 않습니다."
+            else -> "$version\n\n${state.message.ifEmpty { "새 버전을 확인해 주세요." }}"
         }
         val busy = phase in setOf(AppUpdater.Phase.CHECKING, AppUpdater.Phase.DOWNLOADING, AppUpdater.Phase.STAGING)
         progress?.visibility = if (busy) View.VISIBLE else View.GONE

@@ -23,7 +23,6 @@ class FlightApp : Application() {
 
 class WebSession(private val app: FlightApp) {
     val prefs = app.getSharedPreferences("flight", Context.MODE_PRIVATE)
-    val promptRenderStable get() = prefs.getBoolean("prompt_render_stable", true)
     var webView: WebView? = null
         private set
     private var wrappedContext: MutableContextWrapper? = null
@@ -37,7 +36,7 @@ class WebSession(private val app: FlightApp) {
     var active = false
     var foreground = false
     var pageLoads = 0
-    var status = "터먹스에서 실리를 실행하고 연결해 줘."
+    var status = "터먹스에서 실리를 실행하고 연결해 주세요."
     var rendererGone = false
     var lastProbe: JSONObject? = null
     var listener: (() -> Unit)? = null
@@ -83,7 +82,7 @@ class WebSession(private val app: FlightApp) {
             log("저장된 유지 설정으로 서비스 시작 요청")
         } catch (_: RuntimeException) {
             keepAliveChoice.startFinished()
-            status = "유지 모드 시작 실패. 앱을 다시 열면 재시도해."
+            status = "유지 모드 시작 실패. 앱을 다시 열면 재시도합니다."
             log("유지 서비스 시작 요청 실패 · 켜짐 설정 보존")
         }
     }
@@ -153,7 +152,7 @@ class WebSession(private val app: FlightApp) {
                         return
                     }
                     mainPageFailed = true
-                    status = if (retry) "서버가 로그인을 다시 요청했어. 아이디·비밀번호를 확인해 줘." else "서버 로그인이 필요해. 아이디·비밀번호를 입력해 줘."
+                    status = if (retry) "서버가 로그인을 다시 요청했습니다. 아이디·비밀번호를 확인해 주세요." else "서버 로그인이 필요합니다. 아이디·비밀번호를 입력해 주세요."
                     log("서버 인증 입력 대기")
                     changed()
                 }
@@ -163,7 +162,7 @@ class WebSession(private val app: FlightApp) {
                     if (UrlRules.sameOrigin(url, target)) return false
                     if (request.url.scheme in listOf("http", "https")) {
                         try { app.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        catch (_: ActivityNotFoundException) { status = "외부 링크를 열 브라우저를 찾지 못했어."; changed() }
+                        catch (_: ActivityNotFoundException) { status = "외부 링크를 열 브라우저를 찾지 못했습니다."; changed() }
                     }
                     return true
                 }
@@ -199,16 +198,15 @@ class WebSession(private val app: FlightApp) {
                         if (info.optBoolean("unauthorized")) {
                             rememberedAuth.reject()
                             mainPageFailed = true
-                            status = "서버 인증이 필요해. 메뉴의 새로고침으로 다시 로그인해 줘."
+                            status = "서버 인증이 필요합니다. 메뉴의 새로고침으로 다시 로그인해 주세요."
                             changed()
                             return@evaluateJavascript
                         }
                         if (!httpAuth.completePage()) return@evaluateJavascript
                         val loginSaved = rememberedAuth.accepted()
                         status = if (info.optBoolean("ready")) "실리 연결됨" else "서버 페이지 열림"
-                        if (!loginSaved) status += " · 로그인 저장 실패, 다음 실행 때 다시 입력해 줘."
+                        if (!loginSaved) status += " · 로그인 저장 실패, 다음 실행 때 다시 입력해 주세요."
                         rendererGone = false
-                        applyPromptRenderCompatibility()
                         val script = app.assets.open("probe.js").bufferedReader().use { it.readText() }
                         web.evaluateJavascript(script, null)
                         val selectPopup = app.assets.open("select-popup.js").bufferedReader().use { it.readText() }
@@ -223,7 +221,7 @@ class WebSession(private val app: FlightApp) {
                     if (request.isForMainFrame) {
                         mainPageFailed = true
                         rememberedAuth.cancel()
-                        status = "연결 실패. 터먹스 실행과 주소를 확인해 줘. 자동 새로고침은 하지 않아."
+                        status = "연결 실패. 터먹스 실행과 주소를 확인해 주세요. 자동으로 새로고침하지 않습니다."
                         log("메인 페이지 오류 ${error.errorCode}")
                         changed()
                     }
@@ -232,7 +230,7 @@ class WebSession(private val app: FlightApp) {
                     if (request.isForMainFrame) {
                         mainPageFailed = true
                         if (response.statusCode == 401) rememberedAuth.reject() else rememberedAuth.cancel()
-                        status = if (response.statusCode == 401) "서버 인증이 필요해. 로그인하거나 메뉴에서 다시 새로고침해 줘." else "서버 응답 ${response.statusCode} · 실리 설정을 확인해 줘."
+                        status = if (response.statusCode == 401) "서버 인증이 필요합니다. 로그인하거나 메뉴에서 다시 새로고침해 주세요." else "서버 응답 ${response.statusCode} · 실리 설정을 확인해 주세요."
                         changed()
                     }
                 }
@@ -240,7 +238,7 @@ class WebSession(private val app: FlightApp) {
                     handler.cancel()
                     rememberedAuth.cancel()
                     mainPageFailed = true
-                    status = "서버 인증서를 확인하지 못했어. 연결을 중단했어."
+                    status = "서버 인증서를 확인하지 못했습니다. 연결을 중단했습니다."
                     changed()
                 }
                 override fun onRenderProcessGone(web: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -254,7 +252,7 @@ class WebSession(private val app: FlightApp) {
                     loadRequested = false
                     wrappedContext = null
                     rendererGone = true
-                    status = "웹 화면이 종료됐어. 메뉴에서 직접 다시 연결해 줘."
+                    status = "웹 화면이 종료되었습니다. 메뉴에서 직접 다시 연결해 주세요."
                     log("웹뷰 종료 · 자동 복구/재요청 없음")
                     app.stopService(Intent(app, KeepAliveService::class.java))
                     changed()
@@ -262,18 +260,6 @@ class WebSession(private val app: FlightApp) {
                 }
             }
         }
-    }
-
-    fun setPromptRenderStable(enabled: Boolean) {
-        prefs.edit().putBoolean("prompt_render_stable", enabled).apply()
-        applyPromptRenderCompatibility()
-    }
-
-    private fun applyPromptRenderCompatibility() {
-        val web = webView ?: return
-        if (!UrlRules.sameOrigin(web.url, target)) return
-        val script = app.assets.open("render-compat.js").bufferedReader().use { it.readText() }
-        web.evaluateJavascript("(function(nativeEnabled) {\n$script\n})($promptRenderStable);", null)
     }
 
     private fun closeAlertBridge() {
@@ -334,7 +320,7 @@ class WebSession(private val app: FlightApp) {
 
     fun connect(context: Context, raw: String) {
         val url = UrlRules.normalize(raw)
-        if (active || keepAliveChoice.starting) throw IllegalStateException("유지 모드를 끈 다음 주소를 바꿔 줘.")
+        if (active || keepAliveChoice.starting) throw IllegalStateException("유지 모드를 끈 다음 주소를 변경해 주세요.")
         closeAlertBridge()
         downloads.close()
         httpAuth.reset()
@@ -396,7 +382,7 @@ class WebSession(private val app: FlightApp) {
         if (!httpAuth.cancel(id)) return
         rememberedAuth.cancel()
         mainPageFailed = true
-        status = "서버 로그인을 취소했어. 메뉴의 새로고침으로 다시 로그인할 수 있어."
+        status = "서버 로그인을 취소했습니다. 메뉴의 새로고침으로 다시 로그인할 수 있습니다."
         log("서버 인증 취소")
         changed()
     }
@@ -444,16 +430,15 @@ class WebSession(private val app: FlightApp) {
         appendLine("배터리 최적화 예외: ${power.isIgnoringBatteryOptimizations(app.packageName)} / 절전: ${power.isPowerSaveMode} / 기기 유휴: ${power.isDeviceIdleMode}")
         appendLine("유지 설정: ${keepAliveChoice.enabled} / 시작 대기: ${keepAliveChoice.starting}")
         appendLine("유지 모드: $active / 앱 표시: $foreground / 페이지 로드: $pageLoads")
-        appendLine("프롬프트 창 화면 안정화: $promptRenderStable")
         (webView as? SessionWebView)?.let {
             appendLine("전면 그리기 요청: ${it.foregroundDrawRequests} / 렌더 준비 콜백: ${it.visualReadyCallbacks}")
             appendLine("웹뷰 창 실제: ${it.actualWindowVisibility} / 엔진 전달: ${it.reportedWindowVisibility} / 활성 처리: ${it.keepRunning}")
         }
-        appendLine("유지 모드에서는 페이지 표시 상태가 visible이어도 실제 앱은 뒤에 있을 수 있음.")
+        appendLine("유지 모드에서는 페이지 표시 상태가 visible이어도 실제 앱은 뒤에 있을 수 있습니다.")
         appendLine("자동 알림 연결: $alertBridgeReady / 알림 권한: ${replyNotifications.permissionGranted()}")
         appendLine("자동 알림 감지: 답장=$receivedAlertEvents / 베르바·긴르바 번역=$translationAlertEvents / 게시=$postedAlerts")
-        appendLine("이 앱은 서버 플러그인을 설치하거나 API 요청을 재전송하지 않음.")
-        appendLine("타이머 기록은 번역 성공 또는 저장 완료의 증거가 아님.")
+        appendLine("이 앱은 서버 플러그인을 설치하거나 API 요청을 재전송하지 않습니다.")
+        appendLine("타이머 기록은 번역 성공 또는 저장 완료의 증거가 아닙니다.")
         val p = lastProbe
         if (p != null) {
             appendLine("페이지 ID: ${p.optString("pageId")}")
@@ -466,7 +451,7 @@ class WebSession(private val app: FlightApp) {
             appendLine("생성 상태: ${p.optString("generation")}")
             appendLine("답변 수신 이벤트: ${p.optInt("received")} / 표시 이벤트: ${p.optInt("rendered")}")
             appendLine("페이지 이벤트(내용 없음): ${p.optJSONArray("events")}")
-        } else appendLine("페이지 진단을 아직 받지 못했어.")
+        } else appendLine("페이지 진단을 아직 받지 못했습니다.")
         appendLine("앱 기록:")
         records.forEach { appendLine(it) }
     }
