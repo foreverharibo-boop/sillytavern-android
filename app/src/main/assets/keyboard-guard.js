@@ -4,6 +4,7 @@
   if (window !== window.top || window.__sillyFlightKeyboardV1) return;
   const originalFocus = HTMLElement.prototype.focus;
   let allowed = null;
+  let dismissRequested = false;
   function editor(node) {
     if (!(node instanceof Element)) return null;
     const element = node.closest('input,textarea,[contenteditable]');
@@ -24,6 +25,7 @@
     return null;
   }
   function reset() {
+    dismissRequested = true;
     allowed = null;
     const active = document.activeElement;
     if (editor(active)) active.blur();
@@ -33,6 +35,7 @@
     const next = target(event);
     // A toolbar/send/menu click is not permission for its handler to open an editor.
     if (!next) { reset(); return; }
+    dismissRequested = false;
     allowed = next;
   }
   document.addEventListener('pointerdown', activate, true);
@@ -51,6 +54,7 @@
     if (event.key === 'Escape') reset();
     if (event.key === 'Tab') {
       const once = e => {
+        dismissRequested = false;
         allowed = editor(e.target);
         document.removeEventListener('focus', once, true);
       };
@@ -65,6 +69,10 @@
   };
   window.addEventListener('pagehide', reset);
   window.addEventListener('blur', reset);
-  window.__sillyFlightKeyboardV1 = { reset };
+  window.__sillyFlightKeyboardV1 = {
+    reset,
+    // Native WebView must also dismiss the IME; DOM blur alone is not enough.
+    shouldDismissKeyboard: () => dismissRequested && !editor(document.activeElement),
+  };
   reset();
 })();

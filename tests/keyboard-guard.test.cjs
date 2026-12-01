@@ -19,6 +19,31 @@ async function fixture() {
   return { context, page };
 }
 async function active(page) { return page.evaluate(() => document.activeElement?.id); }
+async function dismissRequested(page) {
+  return page.evaluate(() => window.__sillyFlightKeyboardV1.shouldDismissKeyboard());
+}
+test('outside taps request native IME dismissal, while editing and re-entry do not', async () => {
+  const {context,page} = await fixture();
+  await page.locator('#reply').tap();
+  await page.keyboard.insertText('작성 중인 한글');
+  assert.equal(await dismissRequested(page), false);
+  await page.locator('#send').tap();
+  assert.equal(await dismissRequested(page), true);
+  assert.notEqual(await active(page), 'reply');
+  assert.equal(await page.locator('#reply').inputValue(), '작성 중인 한글');
+  for (const selector of ['#reply', '#search', 'label', '#edit']) {
+    await page.locator(selector).tap();
+    assert.equal(await dismissRequested(page), false);
+  }
+  await page.mouse.click(800, 600);
+  assert.equal(await dismissRequested(page), true);
+  await page.locator('#reply').click();
+  await page.keyboard.type('abc');
+  await page.setViewportSize({width: 900, height: 700});
+  assert.equal(await dismissRequested(page), false);
+  assert.equal(await active(page), 'reply');
+  await context.close();
+});
 test('startup/programmatic focus, send completion and modal autofocus cannot open an editor', async () => {
   const {context,page} = await fixture();
   await page.evaluate(() => document.querySelector('#reply').focus()); assert.notEqual(await active(page), 'reply');

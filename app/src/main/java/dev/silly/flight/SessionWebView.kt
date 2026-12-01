@@ -6,10 +6,33 @@ import android.webkit.WebView
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
 
 /** Preserve one existing page. No reloads, API retries, hidden windows, or JS polling. */
 class SessionWebView(context: Context) : WebView(context) {
     var keyboardGuardReady = false
+    private var touchRevision = 0
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) touchRevision++
+        val handled = super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && keyboardGuardReady) {
+            val revision = touchRevision
+            // Let the page handle the tap first, including labels and popup controls.
+            post {
+                if (keyboardGuardReady && revision == touchRevision) {
+                    evaluateJavascript("Boolean(window.__sillyFlightKeyboardV1?.shouldDismissKeyboard?.())") { result ->
+                        if (result == "true" && keyboardGuardReady && revision == touchRevision && isAttachedToWindow) {
+                            context.getSystemService(InputMethodManager::class.java)
+                                .hideSoftInputFromWindow(windowToken, 0)
+                        }
+                    }
+                }
+            }
+        }
+        return handled
+    }
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         if (!keyboardGuardReady) return null
         return super.onCreateInputConnection(outAttrs)
