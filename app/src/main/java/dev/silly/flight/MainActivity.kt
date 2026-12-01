@@ -29,7 +29,6 @@ class MainActivity : Activity() {
     private lateinit var emptyState: LinearLayout
     private lateinit var header: LinearLayout
     private var toolbarHidden = true
-    private var keyboardWasVisible = false
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
     private var pendingStart = false
     private var imageDialog: AlertDialog? = null
@@ -55,9 +54,9 @@ class MainActivity : Activity() {
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
                 val handledTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-                val imeVisible = insets.isVisible(WindowInsets.Type.ime())
-                if (keyboardWasVisible && !imeVisible) session.resetKeyboard()
-                keyboardWasVisible = imeVisible
+                // IME visibility only changes layout. Phone Link / hardware keyboards
+                // can hide the soft keyboard while the same editor is still in use.
+                // Explicit Back, outside activation and leaving the app reset focus.
                 val bars = insets.getInsets(handledTypes)
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 // The native container already avoids these areas. Forward zero values

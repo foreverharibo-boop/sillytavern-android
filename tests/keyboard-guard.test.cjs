@@ -50,3 +50,15 @@ test('return/reset, stolen focus and synthetic clicks cannot reopen keyboard; re
   await page.locator('#reply').tap(); assert.equal(await active(page),'reply');
   await context.close();
 });
+test('mouse-selected editor accepts consecutive typing when the keyboard area disappears', async () => {
+  const {context,page} = await fixture();
+  await page.setViewportSize({width: 900, height: 400});
+  await page.locator('#reply').click();
+  await page.keyboard.type('a');
+  await page.setViewportSize({width: 900, height: 700});
+  await page.keyboard.type('bc');
+  await page.keyboard.insertText(' 한글 입력');
+  assert.equal(await active(page), 'reply');
+  assert.equal(await page.locator('#reply').inputValue(), 'abc 한글 입력');
+  await context.close();
+});
