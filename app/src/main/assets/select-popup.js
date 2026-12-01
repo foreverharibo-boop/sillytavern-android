@@ -4,6 +4,13 @@
   let active = null, pointer = null, suppressClick = null;
   const host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;width:0;height:0;z-index:2147483647';
+  // The picker lives outside the page's drawer. Contain its gestures so
+  // SillyTavern's outside-click handlers cannot close the editor underneath.
+  // Bubble only: document capture listeners (including the keyboard guard)
+  // still see direct input, and selection input/change events stay unchanged.
+  for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click']) {
+    host.addEventListener(type, event => event.stopPropagation());
+  }
   const shadow = host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = `

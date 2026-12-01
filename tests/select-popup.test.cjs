@@ -56,3 +56,52 @@ test('dark mode, live option changes and keyboard choice remain usable',async()=
  await page.locator('dialog').getByRole('option',{name:'B',exact:true}).focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
  assert.equal(await page.locator('#s').inputValue(),'c');await context.close();
 });
+
+// SillyTavern closes unpinned drawers from html's bubbling touchstart/mousedown
+// handler (public/script.js). The app picker is a separate body-level shadow
+// host, so an uncontained picker gesture otherwise looks like an outside tap.
+for (const mobile of [true, false]) {
+ test(`picker gestures keep the parent lorebook drawer open (${mobile ? 'touch' : 'mouse'})`, async () => {
+  const {context,page}=await fixture(`<section class="openDrawer" id="lorebook"><label for="s">로어북</label><select id="s">${Array.from({length:12},(_,i)=>`<option value="v${i}">Book ${i}</option>`).join('')}</select><textarea id="draft">Keep this lore entry</textarea></section><button id="outside">Outside</button>`,false,mobile);
+  try {
+   await page.evaluate(fs.readFileSync(__dirname+'/../app/src/main/assets/keyboard-guard.js','utf8'));
+   await page.evaluate(()=>{
+    window.changes=[];window.outsideGestures=[];
+    const drawer=document.querySelector('#lorebook');
+    for(const type of ['input','change']) document.querySelector('#s').addEventListener(type,event=>changes.push(event.type));
+    for(const type of ['touchstart','mousedown']) document.documentElement.addEventListener(type,event=>{
+     if(event.target.closest('#world_popup,.popup,.text_pole,.select2-results'))return;
+     if(!event.target.closest('.openDrawer') && !event.target.classList.contains('drawer-icon')){
+      outsideGestures.push(event.type);drawer.classList.remove('openDrawer');drawer.hidden=true;
+     }
+    });
+    document.addEventListener('click',event=>{
+     if(!event.target.closest('#lorebook'))outsideGestures.push('click');
+    });
+   });
+   const activate=locator=>mobile?locator.tap():locator.click();
+   const assertParent=async()=>{
+    assert.equal(await page.locator('#lorebook').evaluate(el=>!el.hidden&&el.classList.contains('openDrawer')),true,'lorebook editor stays open');
+    assert.equal(await page.locator('#draft').inputValue(),'Keep this lore entry');
+    assert.deepEqual(await page.evaluate(()=>outsideGestures),[],'picker gesture must not reach page outside-click handlers');
+   };
+   await activate(page.locator('#s'));
+   await activate(page.locator('input[type=search]'));
+   await page.locator('input[type=search]').fill('Book 9');
+   await assertParent();
+   await activate(page.locator('dialog').getByRole('option',{name:'Book 9',exact:true}));
+   await assertParent();
+   assert.equal(await page.locator('#s').inputValue(),'v9');
+   assert.deepEqual(await page.evaluate(()=>changes),['input','change']);
+   await activate(page.locator('#s'));
+   await activate(page.locator('.close'));
+   await assertParent();
+   await activate(page.locator('#s'));
+   if(mobile)await page.touchscreen.tap(3,3);else await page.mouse.click(3,3);
+   await assertParent();
+   assert.equal(await page.locator('dialog').evaluate(el=>el.open),false);
+   await activate(page.locator('#outside'));
+   assert.equal(await page.locator('#lorebook').evaluate(el=>el.hidden),true,'real outside gestures still close the editor');
+  } finally {await context.close();}
+ });
+}
