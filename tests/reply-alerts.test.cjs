@@ -6,7 +6,7 @@ const code = fs.readFileSync(__dirname + '/../app/src/main/assets/reply-alerts.j
 function hash(text) { let h=0x811c9dc5; for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),0x01000193);return (h>>>0).toString(36); }
 function harness(initial=[],late=false) {
  const messages=[], handlers={}, listeners={}, intervals=[];
- const ctx={chat:initial,event_types:{MESSAGE_RECEIVED:'received',CHARACTER_MESSAGE_RENDERED:'rendered',CHAT_CHANGED:'changed'},eventSource:{on:(name,fn)=>(handlers[name]??=[]).push(fn)}};
+ const ctx={chat:initial,event_types:{MESSAGE_RECEIVED:'received',CHARACTER_MESSAGE_RENDERED:'rendered',CHAT_CHANGED:'changed',GENERATION_STARTED:'started',GENERATION_STOPPED:'stopped',MESSAGE_SWIPED:'swiped'},eventSource:{on:(name,fn)=>(handlers[name]??=[]).push(fn)}};
  const window={addEventListener:(name,fn)=>listeners[name]=fn};window.top=window;
  if(!late)window.SillyTavern={getContext:()=>ctx};
  const sandbox={window,setInterval:fn=>intervals.push(fn),nativeToken:'token',Map,Number,String,Math,Array,JSON};
@@ -17,7 +17,7 @@ function harness(initial=[],late=false) {
  const add=(mes='new private reply')=>{const id=ctx.chat.length;ctx.chat.push({mes,is_user:false,swipe_id:0,swipes:[mes],extra:{}});emit('received',id,'normal');return id;};
  const translated=(id,text='private translated reply',overrides={},stateKey='verba_current_translation')=>{const m=ctx.chat[id];const source=m.swipes?.[m.swipe_id]??m.mes;m.extra={display_text:text,[stateKey]:{translation:text,sourceHash:hash(source),swipeId:m.swipe_id,...overrides}};};
  const events=()=>messages.filter(m=>m.kind!=='ready');
- return {ctx,window,handlers,intervals,sandbox,run,emit,connect,tick,add,translated,events};
+ return {ctx,window,listeners,handlers,intervals,sandbox,run,emit,connect,tick,add,translated,events};
 }
 test('reply and verified Verba application are separate, once each, without message content',()=>{
  const h=harness();h.connect();const id=h.add();
@@ -47,7 +47,7 @@ test('old translation, blank result, or display text alone is not completion',()
 test('swipe change discards old pending translation and new generated swipe gets new alerts',()=>{
  const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
  m.swipes.push('new swipe');m.swipe_id=1;h.translated(id);h.tick();assert.equal(h.events().length,1);
- h.emit('received',id,'swipe');assert.deepEqual(h.events().map(x=>x.kind),['reply','reply','translation']);
+ h.emit('received',id,'swipe');assert.deepEqual(h.events().map(x=>x.kind),['reply','swipe','translation']);
 });
 test('source cleanup waits for matching final translation, and missing swipe is ignored',()=>{
  const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
@@ -110,4 +110,45 @@ test('both translators and mirrored records never duplicate a completion alert',
  m.swipe_info=[{extra:{...m.extra}}];h.tick();h.tick();
  h.translated(id,'changed by other translator',{},'verba_deep_current_translation');h.tick();
  assert.deepEqual(h.events().map(x=>x.kind),['reply','translation']);
+});
+
+test('non-streaming swipe arrives before its slot is filled; one swipe and one translation notify',()=>{
+ const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
+ m.swipe_id=1;m.swipes.length=2;m.mes='new non-streaming answer';
+ h.emit('received',id,'swipe');
+ assert.deepEqual(h.events().map(x=>x.kind),['reply','swipe']);
+ m.swipes[1]=m.mes;h.emit('received',id,'swipe');h.translated(id);h.tick();
+ assert.deepEqual(h.events().map(x=>x.kind),['reply','swipe','translation']);
+ m.swipe_id=0;h.emit('swiped',id);h.emit('rendered',id);h.tick();
+ m.swipe_id=1;h.emit('swiped',id);h.tick();assert.equal(h.events().length,3);
+});
+test('cancelled swipe does not notify; next genuine generation can notify',()=>{
+ const h=harness();h.connect();const id=h.add();const m=h.ctx.chat[id];
+ h.emit('started','swipe',{},false);h.emit('stopped');
+ m.swipes.push('partial');m.swipe_id=1;h.emit('received',id,'swipe');
+ assert.equal(h.events().length,1);
+ h.emit('started','swipe',{},false);m.swipes.push('complete');m.swipe_id=2;
+ h.emit('received',id,'swipe');assert.equal(h.events()[1].kind,'swipe');
+});
+const simEvent=(id='run-1',operation='new')=>({detail:{version:1,source:'SimulationManager-Haribo',id,operation,name:'Alex',avatar:'',avatarKind:'file'}});
+test('simulation completions are separate, once only across reinjection and chat changes',()=>{
+ const h=harness();h.connect();h.listeners['simulation-manager:response-completed'](simEvent());
+ h.ctx.chat=[];h.emit('changed');h.run();h.connect();
+ h.listeners['simulation-manager:response-completed'](simEvent());
+ for(const op of ['regenerate','continue','directed-continue','rp','part-regenerate','revision','multi-send'])
+  h.listeners['simulation-manager:response-completed'](simEvent(op,op));
+ assert.equal(h.events().length,8);assert.ok(h.events().every(e=>e.kind==='simulation'&&e.name==='Alex'));
+ assert.equal(new Set(h.events().map(e=>e.key)).size,8);
+ assert.ok(h.events().every(e=>!('operation' in e)&&!('id' in e)));
+});
+test('multi-send completions queued before bridge handshake survive chat switching',()=>{
+ const h=harness();h.listeners['simulation-manager:response-completed'](simEvent());
+ h.ctx.chat=[];h.emit('changed');h.connect();assert.equal(h.events().length,1);
+});
+test('unrelated or malformed simulation events never create an alert',()=>{
+ const h=harness();h.connect();
+ for(const patch of [{version:2},{source:'other'},{id:''},{id:'a'.repeat(81)},{operation:'failed'},{operation:'cancelled'}]){
+  const e=simEvent();Object.assign(e.detail,patch);h.listeners['simulation-manager:response-completed'](e);
+ }
+ assert.equal(h.events().length,0);
 });

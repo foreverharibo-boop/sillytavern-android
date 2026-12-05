@@ -29,7 +29,7 @@ class AppModalTest {
         activity.resources.updateConfiguration(config, activity.resources.displayMetrics)
         val modal = AppModal(activity, "알림 설정", DialogPalette.from(listOf(30, 35, 40, 100)))
         modal.option("잠금화면에서 알림 숨기기", "이름·내용·사진을 포함한 알림 전체를 숨깁니다.", true)
-        repeat(2) { modal.field("알림 문구", "길게 작성한 알림 문구를 그대로 저장합니다.\n두 번째 줄도 표시합니다.") }
+        repeat(4) { modal.field("알림 문구", "길게 작성한 알림 문구를 그대로 저장합니다.\n두 번째 줄도 표시합니다.") }
         modal.actions("저장") {}
         modal.show()
         assertEquals(288, modal.window!!.attributes.width)

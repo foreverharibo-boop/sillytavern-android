@@ -33,4 +33,13 @@ class ReplyAlertGateTest {
         for (key in listOf("", "body text", "-1", "1.0", "1234567890123"))
             assertFalse(gate.accept("page", "reply", key, true, false))
     }
+    @Test fun simulationAndSwipeAreIndependentBackgroundOnlyOnceOnlyNotifications() {
+        val gate = ReplyAlertGate()
+        for (kind in listOf("reply", "translation", "swipe", "simulation")) {
+            assertTrue(gate.accept("page", kind, "1", true, false))
+            assertFalse(gate.accept("page", kind, "1", true, false))
+            assertFalse(gate.accept("page", kind, "2", true, true))
+            assertFalse(gate.accept("page", kind, "2", true, false))
+        }
+    }
 }

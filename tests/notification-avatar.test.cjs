@@ -55,3 +55,29 @@ test('chat changes before avatar completion discard obsolete notifications',asyn
  assert.equal(await page.evaluate(()=>notices.filter(e=>e.kind==='reply').length),0);
  await context.close();
 });
+
+test('new swipe uses its speaker portrait and never also emits a normal reply',async()=>{
+ const {context,page,requests}=await fixture();
+ await page.evaluate(()=>{
+  ctx.chat.push({name:'B',mes:'new swipe',original_avatar:'B.png',swipe_id:1,swipes:['old','new swipe']});
+  events.received(0,'swipe');
+ });
+ await page.waitForFunction(()=>notices.some(e=>e.kind==='swipe'));
+ const notices=await page.evaluate(()=>window.notices.filter(e=>e.kind!=='ready'));
+ assert.equal(notices.length,1);assert.equal(notices[0].kind,'swipe');assert.equal(notices[0].name,'B');
+ assert.ok(notices[0].avatar.startsWith('data:image/png;base64,'));assert.deepEqual(requests,['B.png']);
+ await context.close();
+});
+test('simulation captures its own portrait before switching rooms and survives that switch',async()=>{
+ const {context,page,requests}=await fixture();
+ await page.evaluate(()=>{
+  window.dispatchEvent(new CustomEvent('simulation-manager:response-completed',{detail:{
+   source:'SimulationManager-Haribo',version:1,id:'run-multi',operation:'multi-send',name:'B',avatar:'B.png',avatarKind:'file'
+  }}));
+  ctx.chat=[];ctx.characterId=0;events.changed();
+ });
+ await page.waitForFunction(()=>notices.some(e=>e.kind==='simulation'));
+ const notice=await page.evaluate(()=>notices.find(e=>e.kind==='simulation'));
+ assert.equal(notice.name,'B');assert.deepEqual(requests,['B.png']);assert.ok(notice.avatar.startsWith('data:image/png;base64,'));
+ await context.close();
+});

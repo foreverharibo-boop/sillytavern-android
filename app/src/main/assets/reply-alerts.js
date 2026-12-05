@@ -6,14 +6,19 @@
   if (existing) { existing.reconnect(nativeToken); return; }
   let token = nativeToken, port = null, context = null, chat = null, sequence = 0;
   const tracked = new Map(), known = new Map(), queued = [];
+  const simulationSeen = new Set();
+  let swipeStopped = false;
+  const simulationOperations = new Set(['new', 'regenerate', 'continue', 'directed-continue', 'rp', 'part-regenerate', 'revision', 'multi-send']);
   const translationKeys = ['verba_current_translation', 'verba_deep_current_translation'];
-  const diagnostics = { hooked: false, bridgeReady: false, replies: 0, translations: 0, adapter: 'verba-record-v2', translationKeys };
+  const diagnostics = { hooked: false, bridgeReady: false, replies: 0, translations: 0, swipes: 0, simulations: 0, adapter: 'verba-record-v2', translationKeys };
   function sourceOf(message) {
     const id = message?.swipe_id;
     if (id !== undefined && id !== null && id !== '' && Array.isArray(message?.swipes)) {
       const index = Number(id);
-      if (!Number.isInteger(index) || index < 0) return '';
+      if (!Number.isInteger(index) || index < 0 || index >= message.swipes.length) return '';
       const raw = message.swipes[index];
+      // Non-streaming ST emits MESSAGE_RECEIVED before filling the new swipe slot.
+      if (raw == null) return String(message.mes || '');
       return typeof raw === 'string' ? raw : String(raw?.mes ?? raw?.text ?? raw?.content ?? raw?.message ?? '');
     }
     return String(message?.mes || '');
@@ -26,7 +31,9 @@
   function swipe(message) { return message?.swipe_id == null || message.swipe_id === '' ? null : Number(message.swipe_id); }
   function version(message) { return `${swipe(message) ?? 'none'}:${hash(sourceOf(message))}`; }
   function resetChat(next) {
-    chat = next; tracked.clear(); known.clear(); queued.length = 0;
+    chat = next; tracked.clear(); known.clear(); swipeStopped = false;
+    // A completed multi-send result belongs to its captured sender, even after a chat switch.
+    for (let i = queued.length - 1; i >= 0; i--) if (queued[i].kind !== 'simulation') queued.splice(i, 1);
     if (Array.isArray(chat)) chat.forEach((message, id) => known.set(id, version(message)));
   }
   function current() {
@@ -109,9 +116,34 @@
     send('ready', 'ready');
     for (const item of queued.splice(0)) send(item.kind, item.key, item.name, item.avatar);
   });
+  window.addEventListener('simulation-manager:response-completed', event => {
+    try {
+      const data = event.detail;
+      if (data?.version !== 1 || data.source !== 'SimulationManager-Haribo'
+        || typeof data.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(data.id)
+        || !simulationOperations.has(data.operation) || simulationSeen.has(data.id)) return;
+      simulationSeen.add(data.id);
+      while (simulationSeen.size > 512) simulationSeen.delete(simulationSeen.values().next().value);
+      const name = senderName({ name: data.name }, {});
+      let source = '';
+      if (typeof data.avatar === 'string' && data.avatar && data.avatar !== 'none') {
+        source = data.avatarKind === 'file'
+          ? `/thumbnail?type=avatar&file=${encodeURIComponent(data.avatar)}` : data.avatar;
+      }
+      const key = String(++sequence), currentToken = token;
+      const portrait = avatarThumbnail(source);
+      diagnostics.simulations++;
+      // Do not consult current chat/tracked here: multi-send may already be in another room.
+      if (portrait) portrait.then(avatar => {
+        if (token === currentToken) send('simulation', key, name, avatar);
+      });
+      else send('simulation', key, name);
+    } catch (_) { /* observation only */ }
+  });
   function received(id, type) {
     try {
       if (['first_message', 'quiet', 'impersonate'].includes(type)) return;
+      if (type === 'swipe' && swipeStopped) return;
       const ctx = current();
       if (!Number.isInteger(id) || id < 0) return;
       const message = ctx?.chat?.[id];
@@ -125,7 +157,9 @@
         avatar: avatarThumbnail(avatarSource(message, ctx, id)) };
       tracked.set(id, job);
       while (tracked.size > 64) tracked.delete(tracked.keys().next().value);
-      diagnostics.replies++; sendJob('reply', id, job);
+      const kind = type === 'swipe' ? 'swipe' : 'reply';
+      if (kind === 'swipe') diagnostics.swipes++; else diagnostics.replies++;
+      sendJob(kind, id, job);
       scan();
     } catch (_) { /* never interrupt SillyTavern's event chain */ }
   }
@@ -159,6 +193,10 @@
     if (context) return;
     context = ctx.eventSource;
     context.on(types.MESSAGE_RECEIVED, received);
+    if (types.GENERATION_STARTED) context.on(types.GENERATION_STARTED, (_type, _options, dryRun) => {
+      if (!dryRun) swipeStopped = false;
+    });
+    if (types.GENERATION_STOPPED) context.on(types.GENERATION_STOPPED, () => { swipeStopped = true; });
     if (types.CHAT_CHANGED) context.on(types.CHAT_CHANGED, () => resetChat(window.SillyTavern?.getContext?.()?.chat));
     if (types.CHARACTER_MESSAGE_RENDERED) context.on(types.CHARACTER_MESSAGE_RENDERED, scan);
     diagnostics.hooked = true;

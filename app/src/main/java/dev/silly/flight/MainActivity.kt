@@ -533,21 +533,25 @@ class MainActivity : Activity() {
         modal.body.addView(modal.note("캐릭터 이름과 사진이 함께 표시됩니다.\n사진을 불러올 수 없으면 기본 아이콘을 사용합니다."),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val translationOnly = modal.option("번역 완료만 받기",
-            "답장 알림을 생략하고 베르바·긴르바 번역이 적용되면 알려드립니다.", messages.translationOnly)
+            "일반·스와이프 답장은 번역 적용 후 알려드립니다. 시뮬레이션 완료 알림은 별도로 받습니다.", messages.translationOnly)
         val hideLocked = modal.option("잠금화면에서 알림 숨기기",
             "이름·내용·사진을 포함한 알림 전체를 숨깁니다. 끄면 휴대폰의 알림 설정을 따릅니다.", messages.hideOnLockScreen)
         modal.body.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) },
             LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(6); bottomMargin = dp(4) })
         val reply = modal.field("답장 알림 문구", messages.reply)
         val translation = modal.field("번역 알림 문구", messages.translation)
+        val swipe = modal.field("스와이프 답장 알림 문구", messages.swipe)
+        val simulation = modal.field("시뮬레이션 답장 알림 문구", messages.simulation)
         modal.body.addView(modal.note("빈칸으로 저장하면 기본 문구를 사용합니다."),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         modal.body.addView(modal.action("기본 문구로 되돌리기") {
             reply.setText(NotificationMessages.DEFAULT_REPLY)
             translation.setText(NotificationMessages.DEFAULT_TRANSLATION)
+            swipe.setText(NotificationMessages.DEFAULT_SWIPE)
+            simulation.setText(NotificationMessages.DEFAULT_SIMULATION)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         modal.actions("저장") {
-            messages.save(reply.text.toString(), translation.text.toString())
+            messages.save(reply.text.toString(), translation.text.toString(), swipe.text.toString(), simulation.text.toString())
             messages.saveOptions(translationOnly.isChecked, hideLocked.isChecked)
             session.refreshNotificationOptions()
             toast("저장했습니다. 다음 알림부터 적용됩니다.")

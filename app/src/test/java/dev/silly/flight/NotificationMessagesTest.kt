@@ -63,4 +63,25 @@ class NotificationMessagesTest {
         assertTrue(deliver("translation"))
         assertFalse(deliver("translation"))
     }
+    @Test fun independentCustomTextsSurviveUpgradeAndRespectTranslationOnly() {
+        val prefs = preferences()
+        val messages = NotificationMessages(prefs)
+        messages.save("원래 답장", "원래 번역")
+        assertEquals(NotificationMessages.DEFAULT_SWIPE, messages.body("swipe"))
+        assertEquals(NotificationMessages.DEFAULT_SIMULATION, messages.body("simulation"))
+        messages.save("원래 답장", "원래 번역", "새로 썼어", "시뮬 왔어")
+        val reopened = NotificationMessages(prefs)
+        assertEquals("새로 썼어", reopened.body("swipe"))
+        assertEquals("시뮬 왔어", reopened.body("simulation"))
+        reopened.saveOptions(true, true)
+        assertFalse(reopened.permits("reply"))
+        assertFalse(reopened.permits("swipe"))
+        assertTrue(reopened.permits("translation"))
+        assertTrue(reopened.permits("simulation"))
+        assertEquals("원래 답장", reopened.body("reply"))
+        assertEquals("원래 번역", reopened.body("translation"))
+        reopened.save(reopened.reply, reopened.translation, " ", "")
+        assertEquals(NotificationMessages.DEFAULT_SWIPE, messages.swipe)
+        assertEquals(NotificationMessages.DEFAULT_SIMULATION, messages.simulation)
+    }
 }

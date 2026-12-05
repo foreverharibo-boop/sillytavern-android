@@ -52,6 +52,8 @@ class WebSession(private val app: FlightApp) {
     private var alertBridgeReady = false
     private var receivedAlertEvents = 0
     private var translationAlertEvents = 0
+    private var swipeAlertEvents = 0
+    private var simulationAlertEvents = 0
     private var postedAlerts = 0
     private val rememberedAuth = RememberedHttpAuth(AndroidLoginVault(app))
     private val records = ArrayDeque<String>()
@@ -289,13 +291,23 @@ class WebSession(private val app: FlightApp) {
                         if (event.optInt("v") != 1 || event.optString("token") != token) return
                         val kind = event.optString("kind")
                         if (kind == "ready") { alertBridgeReady = true; log("자동 알림 연결됨"); return }
-                        if (kind !in setOf("reply", "translation")) return
-                        if (kind == "reply") receivedAlertEvents++ else translationAlertEvents++
+                        if (kind !in setOf("reply", "translation", "swipe", "simulation")) return
+                        when (kind) {
+                            "reply" -> receivedAlertEvents++
+                            "translation" -> translationAlertEvents++
+                            "swipe" -> swipeAlertEvents++
+                            "simulation" -> simulationAlertEvents++
+                        }
                         if (!replyGate.accept(token, kind, event.optString("key"), active, foreground)) return
                         if (replyNotifications.show(kind, event.optString("name"), event.optString("avatar"))) {
                             postedAlerts++
-                            log(if (kind == "reply") "답장 도착 알림 게시" else "베르바·긴르바 번역 적용 알림 게시")
-                        } else if (kind == "reply" && NotificationMessages(prefs).translationOnly) log("답장 알림 생략 · 번역 완료 대기")
+                            log(when (kind) {
+                                "swipe" -> "스와이프 답장 알림 게시"
+                                "simulation" -> "시뮬레이션 답장 알림 게시"
+                                "translation" -> "베르바·긴르바 번역 적용 알림 게시"
+                                else -> "답장 도착 알림 게시"
+                            })
+                        } else if (kind in setOf("reply", "swipe") && NotificationMessages(prefs).translationOnly) log("답장 알림 생략 · 번역 완료 대기")
                         else log("자동 알림 차단됨 · 알림 권한/채널 설정 확인")
                     }
                 })
@@ -438,7 +450,7 @@ class WebSession(private val app: FlightApp) {
         }
         appendLine("유지 모드에서는 페이지 표시 상태가 visible이어도 실제 앱은 뒤에 있을 수 있습니다.")
         appendLine("자동 알림 연결: $alertBridgeReady / 알림 권한: ${replyNotifications.permissionGranted()}")
-        appendLine("자동 알림 감지: 답장=$receivedAlertEvents / 베르바·긴르바 번역=$translationAlertEvents / 게시=$postedAlerts")
+        appendLine("자동 알림 감지: 답장=$receivedAlertEvents / 베르바·긴르바 번역=$translationAlertEvents / 스와이프=$swipeAlertEvents / 시뮬레이션=$simulationAlertEvents / 게시=$postedAlerts")
         appendLine("이 앱은 서버 플러그인을 설치하거나 API 요청을 재전송하지 않습니다.")
         appendLine("타이머 기록은 번역 성공 또는 저장 완료의 증거가 아닙니다.")
         val p = lastProbe

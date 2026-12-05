@@ -26,6 +26,8 @@ class ReplyNotifications(private val context: Context) {
     init {
         manager.createNotificationChannel(NotificationChannel(REPLY_CHANNEL, "답장 도착", NotificationManager.IMPORTANCE_HIGH))
         manager.createNotificationChannel(NotificationChannel(TRANSLATION_CHANNEL, "베르바·긴르바 번역 완료", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(SWIPE_CHANNEL, "스와이프 답장 도착", NotificationManager.IMPORTANCE_HIGH))
+        manager.createNotificationChannel(NotificationChannel(SIMULATION_CHANNEL, "시뮬레이션 답장 도착", NotificationManager.IMPORTANCE_HIGH))
     }
     fun permissionGranted(): Boolean = Build.VERSION.SDK_INT < 33 ||
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -33,12 +35,18 @@ class ReplyNotifications(private val context: Context) {
         // Remove previously posted content immediately when privacy/filter choices change.
         manager.cancel(101)
         manager.cancel(102)
+        manager.cancel(103)
+        manager.cancel(104)
     }
     fun show(kind: String, senderName: String, avatar: String = ""): Boolean {
         if (!messages.permits(kind)) return false
         if (!permissionGranted() || !manager.areNotificationsEnabled()) return false
-        val translated = kind == "translation"
-        val channel = if (translated) TRANSLATION_CHANNEL else REPLY_CHANNEL
+        val (channel, notificationId) = when (kind) {
+            "translation" -> TRANSLATION_CHANNEL to 102
+            "swipe" -> SWIPE_CHANNEL to 103
+            "simulation" -> SIMULATION_CHANNEL to 104
+            else -> REPLY_CHANNEL to 101
+        }
         if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -83,7 +91,7 @@ class ReplyNotifications(private val context: Context) {
             portrait?.let { builder.setLargeIcon(it) }
         }
         val notification = builder.build()
-        return try { manager.notify(if (translated) 102 else 101, notification); true }
+        return try { manager.notify(notificationId, notification); true }
         catch (_: SecurityException) { false }
     }
 
@@ -150,6 +158,8 @@ class ReplyNotifications(private val context: Context) {
     }
     companion object {
         private const val REPLY_CHANNEL = "reply_v1"
+        private const val SWIPE_CHANNEL = "swipe_v1"
+        private const val SIMULATION_CHANNEL = "simulation_v1"
         private const val TRANSLATION_CHANNEL = "translation_v1"
     }
 }
