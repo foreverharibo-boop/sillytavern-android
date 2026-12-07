@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.View
@@ -19,7 +18,7 @@ import java.util.WeakHashMap
 /** Paint existing native views in place; never recreate dialogs or change editable state. */
 class NativeTheme(initial: DialogPalette = DialogPalette.from()) {
     var palette = initial; private set
-    enum class Role { TEXT, MUTED, ROOT, CARD, SURFACE, PREVIEW, FIELD, PRIMARY, SECONDARY, ICON, ICON_MUTED, ROW, DIVIDER, SWITCH, PROGRESS, MODE_ON, MODE_OFF }
+    enum class Role { TEXT, MUTED, ROOT, CARD, SURFACE, PREVIEW, FIELD, PRIMARY, SECONDARY, ICON, ICON_MUTED, ROW, DIVIDER, SWITCH, PROGRESS, MODE_ON, MODE_OFF, TAB, TAB_SELECTED }
     private data class Binding(val role: Role, val radius: Int)
     private val views = WeakHashMap<View, Binding>()
     private val windows = WeakHashMap<Window, Boolean>()
@@ -99,8 +98,15 @@ class NativeTheme(initial: DialogPalette = DialogPalette.from()) {
             }
             Role.MODE_ON, Role.MODE_OFF -> (view as TextView).apply {
                 val active = binding.role == Role.MODE_ON
-                setTextColor(if (active) p.background else p.muted)
-                background = InsetDrawable(shape(view, if (active) p.foreground else p.field, binding.radius), 0, dp(view, 8), 0, dp(view, 8))
+                setTextColor(if (active) p.foreground else p.muted)
+                background = RippleDrawable(ColorStateList.valueOf(p.line), null, shape(view, Color.WHITE, binding.radius))
+            }
+            Role.TAB, Role.TAB_SELECTED -> (view as TextView).apply {
+                val selected = binding.role == Role.TAB_SELECTED
+                setTextColor(if (selected) p.foreground else p.muted)
+                background = RippleDrawable(ColorStateList.valueOf(p.line),
+                    if (selected) shape(view, p.field, binding.radius) else null,
+                    shape(view, Color.WHITE, binding.radius))
             }
         }
     }

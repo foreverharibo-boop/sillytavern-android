@@ -56,7 +56,7 @@ class NativeThemeTest {
         theme.update(dark)
         assertEquals(dark.background, (root.background as ColorDrawable).color)
         assertEquals(dark.foreground, title.currentTextColor)
-        assertEquals(dark.background, mode.currentTextColor)
+        assertEquals(dark.foreground, mode.currentTextColor)
         assertEquals(dark.background, activity.window.statusBarColor)
         assertEquals("사용자 입력", field.text.toString()); assertEquals(3, field.selectionStart)
         assertEquals(dark.foreground, field.currentTextColor)

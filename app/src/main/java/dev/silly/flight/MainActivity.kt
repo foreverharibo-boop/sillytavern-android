@@ -76,22 +76,23 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         val top = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(2), dp(4), dp(2))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(2), 0)
         }
         top.addView(ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        }, LinearLayout.LayoutParams(dp(24), dp(24)))
         top.addView(TextView(this).apply {
-            text = "SillyTavern"; textSize = 16f; uiTheme.bind(this, NativeTheme.Role.TEXT)
+            text = "SillyTavern"; textSize = 14f; uiTheme.bind(this, NativeTheme.Role.TEXT)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
         modeButton = TextView(this).apply {
-            textSize = 11f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            textSize = 10f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            setPadding(dp(6), 0, dp(6), 0)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setOnClickListener { toggleMode() }
         }
-        top.addView(modeButton, LinearLayout.LayoutParams(dp(110), dp(48)))
+        top.addView(modeButton, LinearLayout.LayoutParams(-2, dp(48)))
         top.addView(iconButton(R.drawable.ic_settings, "설정") { showSettings() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(top)
@@ -189,9 +190,9 @@ class MainActivity : Activity() {
     private fun updateUi() {
         if (destroyingUi || isFinishing || isDestroyed) return
         modeButton.text = when {
-            session.active -> "백그라운드 켜짐"
-            session.keepAliveChoice.enabled -> "백그라운드 대기"
-            else -> "백그라운드 꺼짐"
+            session.active -> "● 백그라운드 켜짐"
+            session.keepAliveChoice.enabled -> "◌ 백그라운드 대기"
+            else -> "○ 백그라운드 꺼짐"
         }
         modeButton.contentDescription = when {
             session.active -> "백그라운드 실행 켜짐. 눌러서 끄기"
@@ -416,21 +417,21 @@ class MainActivity : Activity() {
     }
     private fun settingRow(icon: Int, label: String, subtitle: String? = null, action: () -> Unit): View {
         return LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56)
-            setPadding(dp(14), dp(10), dp(12), dp(10))
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48)
+            setPadding(dp(10), dp(7), dp(8), dp(7))
             uiTheme.bind(this, NativeTheme.Role.ROW)
             isClickable = true; isFocusable = true
             addView(ImageView(this@MainActivity).apply {
                 setImageResource(icon); uiTheme.bind(this, NativeTheme.Role.ICON_MUTED); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(16) })
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
             val words = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             words.addView(TextView(this@MainActivity).apply {
-                text = label; textSize = 14f; uiTheme.bind(this, NativeTheme.Role.TEXT)
+                text = label; textSize = 13f; uiTheme.bind(this, NativeTheme.Role.TEXT)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             })
             if (subtitle != null) words.addView(TextView(this@MainActivity).apply {
-                text = subtitle; textSize = 11f; uiTheme.bind(this, NativeTheme.Role.MUTED); maxLines = 1
-                ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(0, dp(4), 0, 0)
+                text = subtitle; textSize = 10f; uiTheme.bind(this, NativeTheme.Role.MUTED); maxLines = 2
+                ellipsize = TextUtils.TruncateAt.MIDDLE; setPadding(0, dp(2), 0, 0)
             })
             addView(words, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ImageView(this@MainActivity).apply {
@@ -446,35 +447,57 @@ class MainActivity : Activity() {
         val dialog = Dialog(this)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(18))
-            uiTheme.bind(this, NativeTheme.Role.CARD, 24)
+            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(12))
+            uiTheme.bind(this, NativeTheme.Role.CARD, 20)
         }
         val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(4), 0, dp(2)) }
         title.addView(TextView(this).apply {
-            text = "설정"; textSize = 20f; uiTheme.bind(this, NativeTheme.Role.TEXT)
+            text = "설정"; textSize = 18f; uiTheme.bind(this, NativeTheme.Role.TEXT)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(iconButton(R.drawable.ic_close, "설정 닫기") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         card.addView(title)
         settingsStatus = TextView(this).apply {
-            text = session.status; textSize = 11f; uiTheme.bind(this, NativeTheme.Role.MUTED); setPadding(dp(12), 0, dp(12), dp(14))
+            text = session.status; textSize = 10f; uiTheme.bind(this, NativeTheme.Role.MUTED); setPadding(dp(12), 0, dp(12), dp(6))
         }
         card.addView(settingsStatus)
-        card.addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
-        card.addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        card.addView(tabs)
+        card.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)))
+        val pages = List(3) { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
+        pages.forEach { card.addView(it) }
+        val tabButtons = listOf("일반", "알림", "관리").mapIndexed { index, name ->
+            TextView(this).apply {
+                text = name; textSize = 12f; gravity = Gravity.CENTER
+                minHeight = dp(48); isClickable = true; isFocusable = true
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                setOnClickListener {
+                    pages.forEachIndexed { i, page -> page.visibility = if (i == index) View.VISIBLE else View.GONE }
+                    for (i in 0 until tabs.childCount) {
+                        val tab = tabs.getChildAt(i) as TextView
+                        tab.isSelected = i == index
+                        tab.typeface = Typeface.create("sans-serif", if (i == index) Typeface.BOLD else Typeface.NORMAL)
+                        uiTheme.bind(tab, if (i == index) NativeTheme.Role.TAB_SELECTED else NativeTheme.Role.TAB, 8)
+                    }
+                }
+                tabs.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+        pages[0].addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
+        pages[0].addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss(); showRefreshConfirmation()
         })
-        card.addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
+        pages[0].addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
+        pages[1].addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
         })
-        card.addView(settingRow(R.drawable.ic_bell, "알림 · 배터리") {
+        pages[1].addView(settingRow(R.drawable.ic_bell, "알림 · 배터리", "Android 시스템 설정 열기") {
             dialog.dismiss(); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
-        card.addView(settingRow(R.drawable.ic_update, "앱 업데이트", "현재 ${(application as FlightApp).updater.currentVersion}") {
+        pages[2].addView(settingRow(R.drawable.ic_update, "앱 업데이트", "현재 ${(application as FlightApp).updater.currentVersion}") {
             dialog.dismiss(); updateDialog.show()
         })
-        card.addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
-        card.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(4) })
+        pages[2].addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
         val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val more = TextView(this).apply {
             text = "문제 해결  ›"; textSize = 12f; uiTheme.bind(this, NativeTheme.Role.MUTED)
@@ -487,14 +510,15 @@ class MainActivity : Activity() {
                 contentDescription = if (open) "문제 해결 접기" else "문제 해결 펼치기"
             }
         }
-        card.addView(more)
+        pages[2].addView(more)
         advanced.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
         advanced.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
             dialog.dismiss()
             session.forgetSavedLogin()
             toast("저장된 로그인 정보를 삭제했습니다. 다음 실행 때 다시 로그인해 주세요.")
         })
-        card.addView(advanced)
+        pages[2].addView(advanced)
+        tabButtons[0].performClick()
         val limit = (resources.displayMetrics.heightPixels * .8f).toInt()
         val scroll = object : ScrollView(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
