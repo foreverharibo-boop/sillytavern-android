@@ -484,7 +484,7 @@ class MainActivity : Activity() {
             }
         }
         pages[0].addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
-        pages[0].addView(settingRow(R.drawable.ic_dice, "캐릭터 랜덤 뽑기", "안 해본 캐 · 해본 캐 · 전체") { dialog.dismiss(); showRandomCharacter() })
+        pages[0].addView(settingRow(R.drawable.ic_dice, "캐릭터 랜덤 뽑기") { dialog.dismiss(); showRandomCharacter() })
         pages[0].addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss(); showRefreshConfirmation()
         })
