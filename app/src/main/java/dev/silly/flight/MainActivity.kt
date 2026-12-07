@@ -31,8 +31,11 @@ class MainActivity : Activity() {
     private var toolbarHidden = true
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
     private var pendingStart = false
+    private var destroyingUi = false
     private var imageDialog: AlertDialog? = null
     private var saveDialog: SaveFileDialog? = null
+    private var webPageDialog: WebPageDialog? = null
+    private var webPageDialogId: Long? = null
     private var authDialog: AlertDialog? = null
     private var appModal: AppModal? = null
     private var authDialogId: Long? = null
@@ -184,7 +187,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateUi() {
-        if (isFinishing || isDestroyed) return
+        if (destroyingUi || isFinishing || isDestroyed) return
         modeButton.text = when {
             session.active -> "백그라운드 켜짐"
             session.keepAliveChoice.enabled -> "백그라운드 대기"
@@ -209,7 +212,22 @@ class MainActivity : Activity() {
             emptyState.bringToFront()
         }
         showPendingHttpAuth()
+        showPendingWebDialog()
         showSavePicker()
+    }
+    private fun showPendingWebDialog() {
+        val request = session.webDialogs.pending
+        if (webPageDialogId != request?.id) {
+            val previous = webPageDialog
+            webPageDialog = null; webPageDialogId = null
+            previous?.dismiss()
+        }
+        if (request == null || !session.foreground || isFinishing || isDestroyed) return
+        if (webPageDialogId == request.id && webPageDialog?.isShowing == true) return
+        webPageDialogId = request.id
+        webPageDialog = WebPageDialog(this, request, uiTheme) { accepted, value ->
+            if (session.webDialogs.finish(request.id, accepted, value)) updateUi()
+        }.also { it.show() }
     }
     override fun onResume() {
         super.onResume()
@@ -250,9 +268,14 @@ class MainActivity : Activity() {
         return true
     }
     override fun onDestroy() {
+        destroyingUi = true
         themeMonitor.stop()
         updateDialog.destroy()
         appModal?.dismiss(); appModal = null
+        // Detach before resolving JS: a reply can synchronously request a new window.
+        session.listener = null
+        webPageDialog?.dismiss(); webPageDialog = null; webPageDialogId = null
+        session.webDialogs.reset()
         // Keep the challenge, but discard entered text and the old Activity's UI.
         dismissAuthDialog()
         pendingFiles?.onReceiveValue(null); pendingFiles = null

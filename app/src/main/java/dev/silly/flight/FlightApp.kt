@@ -43,6 +43,7 @@ class WebSession(private val app: FlightApp) {
     var listener: (() -> Unit)? = null
     var filePicker: ((ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean)? = null
     val httpAuth = HttpAuthFlow()
+    val webDialogs = WebDialogFlow()
     val downloads = DownloadBridge(app, this)
     private val replyNotifications = ReplyNotifications(app)
     private val replyGate = ReplyAlertGate()
@@ -119,6 +120,26 @@ class WebSession(private val app: FlightApp) {
             CookieManager.getInstance().setAcceptCookie(true)
             view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             view.webChromeClient = object : WebChromeClient() {
+                override fun onJsAlert(web: WebView, url: String, message: String, result: JsResult): Boolean {
+                    return requestWebDialog(web, WebDialogFlow.Kind.ALERT, url, message) { accepted, _ ->
+                        if (accepted) result.confirm() else result.cancel()
+                    }
+                }
+                override fun onJsConfirm(web: WebView, url: String, message: String, result: JsResult): Boolean {
+                    return requestWebDialog(web, WebDialogFlow.Kind.CONFIRM, url, message) { accepted, _ ->
+                        if (accepted) result.confirm() else result.cancel()
+                    }
+                }
+                override fun onJsPrompt(web: WebView, url: String, message: String, defaultValue: String?, result: JsPromptResult): Boolean {
+                    return requestWebDialog(web, WebDialogFlow.Kind.PROMPT, url, message, defaultValue ?: "") { accepted, value ->
+                        if (accepted) result.confirm(value) else result.cancel()
+                    }
+                }
+                override fun onJsBeforeUnload(web: WebView, url: String, message: String, result: JsResult): Boolean {
+                    return requestWebDialog(web, WebDialogFlow.Kind.BEFORE_UNLOAD, url, message) { accepted, _ ->
+                        if (accepted) result.confirm() else result.cancel()
+                    }
+                }
                 override fun onShowFileChooser(web: WebView?, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     if (!foreground) { cb.onReceiveValue(null); return true }
                     return filePicker?.invoke(cb, params) ?: false
@@ -169,6 +190,7 @@ class WebSession(private val app: FlightApp) {
                     return true
                 }
                 override fun onPageStarted(web: WebView, url: String?, favicon: Bitmap?) {
+                    webDialogs.reset()
                     closeAlertBridge()
                     downloads.close()
                     (web as? SessionWebView)?.keyboardGuardReady = false
@@ -248,6 +270,7 @@ class WebSession(private val app: FlightApp) {
                     changed()
                 }
                 override fun onRenderProcessGone(web: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    webDialogs.reset()
                     closeAlertBridge()
                     downloads.close()
                     httpAuth.reset()
@@ -266,6 +289,16 @@ class WebSession(private val app: FlightApp) {
                 }
             }
         }
+    }
+
+    private fun requestWebDialog(web: WebView, kind: WebDialogFlow.Kind, url: String,
+                                 message: String, defaultValue: String = "",
+                                 reply: (Boolean, String) -> Unit): Boolean {
+        if (web !== webView || rendererGone) { reply(false, ""); return true }
+        webDialogs.request(kind, url, message, defaultValue, reply)
+        // A background page waits for the foreground Activity instead of opening a window.
+        changed()
+        return true
     }
 
     private fun closeAlertBridge() {
@@ -337,6 +370,7 @@ class WebSession(private val app: FlightApp) {
     fun connect(context: Context, raw: String) {
         val url = UrlRules.normalize(raw)
         if (active || keepAliveChoice.starting) throw IllegalStateException("유지 모드를 끈 다음 주소를 변경해 주세요.")
+        webDialogs.reset()
         closeAlertBridge()
         downloads.close()
         httpAuth.reset()
@@ -356,6 +390,7 @@ class WebSession(private val app: FlightApp) {
     }
 
     fun reload(context: Context) {
+        webDialogs.reset()
         closeAlertBridge()
         downloads.close()
         httpAuth.reset()
