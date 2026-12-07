@@ -238,7 +238,8 @@ class WebSession(private val app: FlightApp) {
                         val toastLayer = app.assets.open("toast-layer.js").bufferedReader().use { it.readText() }
                         web.evaluateJavascript(toastLayer, null)
                         val selectPopup = app.assets.open("select-popup.js").bufferedReader().use { it.readText() }
-                        web.evaluateJavascript(selectPopup, null)
+                        val popupPalette = app.assets.open("popup-palette.js").bufferedReader().use { it.readText() }
+                        web.evaluateJavascript(popupPalette + "\n" + selectPopup, null)
                         installAlertBridge(web, load)
                         downloads.install(web, load)
                         CookieManager.getInstance().flush()

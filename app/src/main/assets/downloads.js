@@ -5,12 +5,20 @@
   const MAX = 64 * 1024 * 1024, CHUNK = 48 * 1024;
   let token = nativeToken, port = null, busy = false, sequence = 0, touchedImage = null, menuImage = null;
   const pending = new Map();
+  function dismissNotice() {
+    const box = document.getElementById('__flight_download_notice');
+    if (box) { clearTimeout(box.timer); box.unsubscribe?.(); box.remove(); }
+  }
   function notify(text) {
     let box = document.getElementById('__flight_download_notice');
     if (!box) { box = document.createElement('div'); box.id = '__flight_download_notice'; document.body.append(box); }
     box.textContent = text;
-    box.style.cssText = 'position:fixed;z-index:2147483647;bottom:28px;left:50%;transform:translateX(-50%);max-width:85vw;background:#26352f;color:white;padding:12px 18px;border-radius:14px;font:14px/1.5 system-ui;pointer-events:none';
-    clearTimeout(box.timer); box.timer = setTimeout(() => box.remove(), 6000);
+    box.style.cssText = 'position:fixed;z-index:2147483647;bottom:28px;left:50%;transform:translateX(-50%);max-width:85vw;padding:12px 18px;border:1px solid;border-radius:14px;font:14px/1.5 system-ui;pointer-events:none';
+    box.unsubscribe?.();
+    box.unsubscribe = window.__sillyFlightPaletteV1.subscribe(palette => {
+      box.style.backgroundColor = palette.surface; box.style.color = palette.ink; box.style.borderColor = palette.line;
+    });
+    clearTimeout(box.timer); box.timer = setTimeout(dismissNotice, 6000);
   }
   function request(kind, values) {
     return new Promise((resolve, reject) => {
@@ -76,7 +84,7 @@
         await request('chunk', {id,seq:seq++,data:btoa(binary)});
       }
       await request('end', {id});
-      document.getElementById('__flight_download_notice')?.remove();
+      dismissNotice();
     } catch (error) {
       try { port?.postMessage(JSON.stringify({v:1,token,req:'cancel',kind:'cancel',id})); } catch (_) {}
       notify(error instanceof TypeError ? '파일을 가져오지 못했습니다. 연결이나 외부 사이트의 다운로드 제한을 확인해 주세요.' : error.message);

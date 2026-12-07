@@ -2,14 +2,14 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
-const code=fs.readFileSync(__dirname+'/../app/src/main/assets/select-popup.js','utf8');
+const code=fs.readFileSync(__dirname+'/../app/src/main/assets/popup-palette.js','utf8')+'\n'+fs.readFileSync(__dirname+'/../app/src/main/assets/select-popup.js','utf8');
 let browser;
 test.before(async()=>{browser=await chromium.launch({executablePath:process.env.POPUP_CHROMIUM || undefined,headless:true,args:['--no-sandbox']});});
 test.after(async()=>{await browser?.close();});
 async function fixture(content, dark=false, mobile=true){
  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:mobile,isMobile:mobile});
  const page=await context.newPage();page.setDefaultTimeout(5000);
- await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--SmartThemeBodyColor:${dark?'rgb(238,238,238)':'rgb(30,40,30)'}}body{font:16px sans-serif;padding:20px;background:${dark?'#18201a':'#eaf0e4'}}select{width:300px;height:42px}textarea{display:block;height:100px;width:300px}</style>${content}`);
+ await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{--SmartThemeBlurTintColor:${dark?'#18201a':'#eaf0e4'};--SmartThemeBodyColor:${dark?'rgb(238,238,238)':'rgb(30,40,30)'}}body{font:16px sans-serif;padding:20px;background:${dark?'#18201a':'#eaf0e4'}}select{width:300px;height:42px}textarea{display:block;height:100px;width:300px}</style>${content}`);
  await page.evaluate(code);return {context,page};
 }
 test('compact mobile layout, filtering preserves original option index and emits input/change once',async()=>{
@@ -49,12 +49,64 @@ test('multi-select and listboxes stay native; text selection and text editing re
 test('dark mode, live option changes and keyboard choice remain usable',async()=>{
  const {context,page}=await fixture('<label for="s">선택</label><select id="s"><option>A</option><option>B</option></select>',true);
  await page.locator('#s').focus();await page.keyboard.press('ArrowDown');await page.locator('dialog').waitFor({state:'visible'});
- assert.equal(await page.locator('dialog').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(34, 39, 36)');
+ assert.equal(await page.locator('dialog').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(24, 32, 26)');
  if(process.env.POPUP_SCREENSHOT_DIR) await page.screenshot({path:process.env.POPUP_SCREENSHOT_DIR+'/select-popup-dark.png'});
  await page.evaluate(()=>document.querySelector('#s').add(new Option('C','c')));
  await page.locator('dialog').getByRole('option',{name:'C',exact:true}).waitFor();
  await page.locator('dialog').getByRole('option',{name:'B',exact:true}).focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
  assert.equal(await page.locator('#s').inputValue(),'c');await context.close();
+});
+
+test('picker uses body theme colors, stays opaque, and recolors without resetting a filtered choice', async () => {
+ const {context,page}=await fixture(`<select id="s">${Array.from({length:20},(_,i)=>`<option value="${i}">Book ${i}</option>`).join('')}</select>`);
+ try {
+  await page.evaluate(()=>{
+   document.body.style.setProperty('--SmartThemeBlurTintColor','rgba(248,244,232,.7)');
+   document.body.style.setProperty('--SmartThemeBodyColor','#43394f');
+  });
+  await page.locator('#s').tap();
+  const background=()=>page.locator('dialog').evaluate(e=>getComputedStyle(e).backgroundColor);
+  // Canvas conversion of transparent theme colors may round a channel by one.
+  const bg=(await background()).match(/\d+/g).map(Number);
+  assert.equal(bg.length,3);bg.forEach((v,i)=>assert.ok(Math.abs(v-[248,244,232][i])<=1));
+  assert.equal(await page.locator('dialog').evaluate(e=>getComputedStyle(e).color),'rgb(67, 57, 79)');
+  await page.locator('input[type=search]').fill('Book 19');
+  await page.evaluate(()=>{
+   document.body.style.setProperty('--SmartThemeBlurTintColor','#20202c');
+   document.body.style.setProperty('--SmartThemeBodyColor','#eee6fb');
+  });
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('div')).some(host=>{
+   const dialog=host.shadowRoot?.querySelector('dialog');
+   return dialog && getComputedStyle(dialog).backgroundColor==='rgb(32, 32, 44)';
+  }));
+  assert.equal(await page.locator('input[type=search]').inputValue(),'Book 19');
+  assert.equal(await page.locator('.option').count(),1);
+  assert.equal(await page.locator('#s').inputValue(),'0');
+  await page.locator('.option').click();assert.equal(await page.locator('#s').inputValue(),'19');
+ } finally {await context.close();}
+});
+
+test('palette matches native fallback and pauses all polling while hidden or unused', async () => {
+ const {context,page}=await fixture('<select><option>A</option></select>');
+ try {
+  const result=await page.evaluate(()=>{
+   document.body.style.setProperty('--SmartThemeBlurTintColor','transparent');
+   document.body.style.setProperty('--SmartThemeBodyColor','invalid');
+   const fallback=window.__sillyFlightPaletteV1.read();
+   const realSet=window.setInterval, realClear=window.clearInterval, timers=new Set();
+   window.setInterval=(...args)=>{const id=realSet(...args);timers.add(id);return id;};
+   window.clearInterval=id=>{timers.delete(id);realClear(id);};
+   const stop=window.__sillyFlightPaletteV1.subscribe(()=>{}), open=timers.size;
+   Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));
+   const hidden=timers.size;
+   Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));
+   const resumed=timers.size;stop();
+   return {fallback,open,hidden,resumed,closed:timers.size};
+  });
+  assert.equal(result.fallback.surface,'rgb(248, 248, 246)');
+  assert.equal(result.fallback.ink,'rgb(32, 34, 36)');
+  assert.deepEqual([result.open,result.hidden,result.resumed,result.closed],[1,0,1,0]);
+ } finally {await context.close();}
 });
 
 // SillyTavern closes unpinned drawers from html's bubbling touchstart/mousedown

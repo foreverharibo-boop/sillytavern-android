@@ -19,7 +19,7 @@
     dialog{padding:0;border:1px solid var(--line);border-radius:22px;width:min(440px,calc(100vw - 32px));max-width:none;
       max-height:68vh;max-height:68dvh;margin:auto;overflow:hidden;background:var(--surface);color:var(--ink);
       box-shadow:0 20px 70px #0004;font:14px/1.55 system-ui,-apple-system,'Noto Sans KR',sans-serif;color-scheme:var(--scheme)}
-    dialog::backdrop{background:rgb(12 18 16 / .34);backdrop-filter:blur(3px)}
+    dialog::backdrop{background:rgb(0 0 0 / .25);backdrop-filter:blur(3px)}
     .panel{display:flex;flex-direction:column;max-height:68vh;max-height:68dvh;padding:20px 12px 12px}
     header{display:flex;gap:12px;align-items:center;padding:0 8px 14px;flex-shrink:0}
     .titles{min-width:0;flex:1}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:600}
@@ -53,19 +53,11 @@
     return rect.width > 2 && rect.height > 2 ? select : null;
   }
   function disabled(option) { return option.disabled || (option.parentElement?.tagName === 'OPTGROUP' && option.parentElement.disabled); }
-  function colors(select) {
-    const root = getComputedStyle(document.documentElement), field = getComputedStyle(select);
-    const foreground = root.getPropertyValue('--SmartThemeBodyColor').trim() || field.color;
-    const numbers = foreground.match(/[\d.]+/g)?.slice(0, 3).map(Number);
-    const dark = numbers?.length === 3 && numbers.reduce((a,b)=>a+b,0) / 3 > 155;
-    const proposed = root.getPropertyValue('--SmartThemeQuoteColor').trim();
-    const accent = proposed && CSS.supports('color', proposed) ? proposed : (dark ? '#b6cba7' : '#6b805c');
-    const values = dark ? {surface:'#222724',ink:'#edf1eb',muted:'#a8b2a6',soft:'#2b322d',line:'#3d473f',selected:'#354232',scheme:'dark'}
-      : {surface:'#fcfdfb',ink:'#273126',muted:'#7c8778',soft:'#f1f4ee',line:'#e1e7dc',selected:'#eaf0e3',scheme:'light'};
-    for (const [key,value] of Object.entries({...values,accent})) dialog.style.setProperty('--'+key,value);
+  function colors(values) {
+    for (const [key,value] of Object.entries(values)) dialog.style.setProperty('--'+key,value);
   }
   function cleanup() {
-    const previous=active;active=null;previous?.observer.disconnect();
+    const previous=active;active=null;previous?.observer.disconnect();previous?.unsubscribe();
     if(previous?.select.isConnected)previous.select.focus({preventScroll:true});
   }
   function close() { if (dialog.open) dialog.close(); cleanup(); }
@@ -110,7 +102,8 @@
     if (!host.isConnected) document.body.append(host);
     const observer=new MutationObserver(()=>{if(active?.select===select)render();});
     active={select,observer};
-    colors(select);title.textContent=clean(select.getAttribute('aria-label') || select.labels?.[0]?.textContent || select.title).slice(0,80) || '항목 선택';
+    active.unsubscribe=window.__sillyFlightPaletteV1.subscribe(colors);
+    title.textContent=clean(select.getAttribute('aria-label') || select.labels?.[0]?.textContent || select.title).slice(0,80) || '항목 선택';
     search.value='';searchBox.hidden=select.options.length < 9;
     render();dialog.showModal();
     observer.observe(select,{subtree:true,childList:true,characterData:true,attributes:true});

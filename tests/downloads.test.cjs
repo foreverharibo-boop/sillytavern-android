@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
-const code=fs.readFileSync(__dirname+'/../app/src/main/assets/downloads.js','utf8');
+const code=fs.readFileSync(__dirname+'/../app/src/main/assets/popup-palette.js','utf8')+'\n'+fs.readFileSync(__dirname+'/../app/src/main/assets/downloads.js','utf8');
 let browser;
 test.before(async()=>{browser=await chromium.launch({executablePath:process.env.POPUP_CHROMIUM,headless:true,args:['--no-sandbox']});});
 test.after(async()=>{await browser?.close();});
@@ -30,6 +30,19 @@ async function fixture(){
  return page;
 }
 async function finished(page){await page.waitForFunction(()=>messages.some(x=>x.kind==='end'));return page.evaluate(()=>messages);}
+test('download error notice follows the same opaque theme palette',async()=>{
+ const page=await fixture();
+ try {
+  await page.evaluate(()=>{
+   document.body.style.setProperty('--SmartThemeBlurTintColor','#f8f4e8');
+   document.body.style.setProperty('--SmartThemeBodyColor','#43394f');
+   const a=document.createElement('a');a.href='/fail';a.download='failed.png';a.click();
+  });
+  const box=page.locator('#__flight_download_notice');await box.waitFor();
+  assert.equal(await box.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(248, 244, 232)');
+  assert.equal(await box.evaluate(e=>getComputedStyle(e).color),'rgb(67, 57, 79)');
+ } finally {await page.close();}
+});
 function bytes(messages){return Buffer.concat(messages.filter(x=>x.kind==='chunk').map(x=>Buffer.from(x.data,'base64')));}
 for (const [name,type,body] of [
  ['신 대화.jsonl','application/octet-stream','{"name":"신","mes":"안녕 💗"}\n{"mes":"다음 대화"}\n'],

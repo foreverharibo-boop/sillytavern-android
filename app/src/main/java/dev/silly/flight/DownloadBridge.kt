@@ -43,7 +43,8 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
         close()
         val key = UUID.randomUUID().toString(); token = key; load = page
         val script = app.assets.open("downloads.js").bufferedReader().use { it.readText() }
-        web.evaluateJavascript("(function(nativeToken){\n$script\n})(${JSONObject.quote(key)});") {
+        val palette = app.assets.open("popup-palette.js").bufferedReader().use { it.readText() }
+        web.evaluateJavascript("$palette\n(function(nativeToken){\n$script\n})(${JSONObject.quote(key)});") {
             if (!valid(web, key, page)) return@evaluateJavascript
             try {
                 val channels = web.createWebMessageChannel(); port = channels[0]
