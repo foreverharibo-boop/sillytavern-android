@@ -607,7 +607,12 @@ class MainActivity : Activity() {
         pendingFiles?.onReceiveValue(null)
         pendingFiles = cb
         return try { startActivityForResult(params.createIntent(), 30); true }
-        catch (_: ActivityNotFoundException) { pendingFiles = null; cb.onReceiveValue(null); true }
+        catch (_: ActivityNotFoundException) {
+            pendingFiles = null
+            cb.onReceiveValue(null)
+            toast("파일을 선택할 앱을 찾지 못했습니다.")
+            true
+        }
     }
     @Deprecated("Platform file chooser compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -617,8 +622,15 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode == 30) {
-            pendingFiles?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+            val callback = pendingFiles
             pendingFiles = null
+            if (callback == null) return
+            val files = FilePickerResult.parse(resultCode, data)
+            session.log("파일 선택 결과 · 성공=${resultCode == RESULT_OK} · 개수=${files?.size ?: 0}")
+            callback.onReceiveValue(files)
+            if (resultCode == RESULT_OK && files == null) {
+                toast("선택한 파일을 전달받지 못했습니다. 다시 선택해 주세요.")
+            }
         }
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
