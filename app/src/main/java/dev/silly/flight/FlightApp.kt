@@ -361,7 +361,7 @@ class WebSession(private val app: FlightApp) {
         var delivered = false
         val fallback = Runnable { if (!delivered) { delivered = true; done(false) } }
         handler.postDelayed(fallback, 250)
-        web.evaluateJavascript("Boolean(window.__sillyFlightSelectPopupV1?.closeIfOpen?.())") { result ->
+        web.evaluateJavascript("Boolean(window.__sillyFlightRandomCharacterV1?.closeIfOpen?.() || window.__sillyFlightSelectPopupV1?.closeIfOpen?.())") { result ->
             if (!delivered) {
                 delivered = true; handler.removeCallbacks(fallback); done(result == "true")
             }
