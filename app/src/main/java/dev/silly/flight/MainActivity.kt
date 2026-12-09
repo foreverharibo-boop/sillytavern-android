@@ -484,7 +484,6 @@ class MainActivity : Activity() {
             }
         }
         pages[0].addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
-        pages[0].addView(settingRow(R.drawable.ic_dice, "캐릭터 랜덤 뽑기") { dialog.dismiss(); showRandomCharacter() })
         pages[0].addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
             dialog.dismiss(); showRefreshConfirmation()
         })
@@ -546,19 +545,6 @@ class MainActivity : Activity() {
             modal.body.addView(modal.note("화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다.", 14f))
             modal.actions("새로고침") { session.reload(this); attachWeb() }
             showAppModal(modal)
-        }
-    }
-    private fun showRandomCharacter() {
-        val web = session.webView
-        val load = session.pageLoads
-        if (web == null || !UrlRules.sameOrigin(web.url, session.target)) {
-            toast("실리태번에 연결한 뒤 사용해 주세요."); return
-        }
-        val palette = assets.open("popup-palette.js").bufferedReader().use { it.readText() }
-        val picker = assets.open("random-character.js").bufferedReader().use { it.readText() }
-        web.evaluateJavascript(palette + "\n" + picker + "\nBoolean(window.__sillyFlightRandomCharacterV1?.open())") { result ->
-            if (web === session.webView && load == session.pageLoads && result != "true")
-                toast("캐릭터 목록을 불러온 뒤 다시 열어 주세요.")
         }
     }
     private fun readNativePalette(done: (DialogPalette?) -> Unit) {
@@ -696,3 +682,4 @@ class MainActivity : Activity() {
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
+
