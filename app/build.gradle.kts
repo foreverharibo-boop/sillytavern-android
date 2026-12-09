@@ -12,8 +12,8 @@ android {
         manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.1.43-test"
+        versionCode = 45
+        versionName = "0.1.44-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -29,3 +29,4 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
+
