@@ -87,12 +87,13 @@ class MainActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
         modeButton = TextView(this).apply {
-            textSize = 10f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            textSize = 20f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
             setPadding(dp(6), 0, dp(6), 0)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setOnClickListener { toggleMode() }
         }
-        top.addView(modeButton, LinearLayout.LayoutParams(-2, dp(48)))
+        top.addView(modeButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        top.addView(iconButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         top.addView(iconButton(R.drawable.ic_settings, "설정") { showSettings() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(top)
@@ -190,9 +191,9 @@ class MainActivity : Activity() {
     private fun updateUi() {
         if (destroyingUi || isFinishing || isDestroyed) return
         modeButton.text = when {
-            session.active -> "● 백그라운드 켜짐"
-            session.keepAliveChoice.enabled -> "◌ 백그라운드 대기"
-            else -> "○ 백그라운드 꺼짐"
+            session.active -> "●"
+            session.keepAliveChoice.enabled -> "◌"
+            else -> "○"
         }
         modeButton.contentDescription = when {
             session.active -> "백그라운드 실행 켜짐. 눌러서 끄기"
@@ -484,9 +485,6 @@ class MainActivity : Activity() {
             }
         }
         pages[0].addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
-        pages[0].addView(settingRow(R.drawable.ic_refresh, "화면 새로고침") {
-            dialog.dismiss(); showRefreshConfirmation()
-        })
         pages[0].addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
         pages[1].addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
