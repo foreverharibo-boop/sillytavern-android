@@ -18,7 +18,7 @@ import java.util.WeakHashMap
 /** Paint existing native views in place; never recreate dialogs or change editable state. */
 class NativeTheme(initial: DialogPalette = DialogPalette.from()) {
     var palette = initial; private set
-    enum class Role { TEXT, MUTED, ROOT, CARD, SURFACE, PREVIEW, FIELD, PRIMARY, SECONDARY, ICON, ICON_MUTED, ROW, DIVIDER, SWITCH, PROGRESS, MODE_ON, MODE_OFF, TAB, TAB_SELECTED }
+    enum class Role { TEXT, MUTED, ROOT, CARD, SURFACE, PREVIEW, FIELD, PRIMARY, SECONDARY, ICON, ICON_MUTED, ROW, DIVIDER, SWITCH, PROGRESS, MODE_ON, MODE_OFF, STATUS_ON, STATUS_OFF, TAB, TAB_SELECTED }
     private data class Binding(val role: Role, val radius: Int)
     private val views = WeakHashMap<View, Binding>()
     private val windows = WeakHashMap<Window, Boolean>()
@@ -86,6 +86,16 @@ class NativeTheme(initial: DialogPalette = DialogPalette.from()) {
                 if (view is ImageButton) background = RippleDrawable(ColorStateList.valueOf(p.line), null, shape(view, Color.WHITE, binding.radius))
             }
             Role.ROW -> view.background = RippleDrawable(ColorStateList.valueOf(p.line), null, shape(view, Color.WHITE, binding.radius))
+            Role.STATUS_ON, Role.STATUS_OFF -> (view as ImageView).apply {
+                val lightGreen = Color.rgb(106, 218, 153)
+                val darkGreen = Color.rgb(24, 126, 72)
+                val lit = if (DialogPalette.contrast(p.background, lightGreen) > DialogPalette.contrast(p.background, darkGreen)) lightGreen else darkGreen
+                val lightGray = Color.rgb(164, 164, 164)
+                val darkGray = Color.rgb(106, 106, 106)
+                val unlit = if (DialogPalette.contrast(p.background, lightGray) > DialogPalette.contrast(p.background, darkGray)) lightGray else darkGray
+                setColorFilter(if (binding.role == Role.STATUS_ON) lit else unlit)
+                background = RippleDrawable(ColorStateList.valueOf(p.line), null, shape(view, Color.WHITE, binding.radius))
+            }
             Role.SWITCH -> (view as Switch).apply {
                 setTextColor(p.foreground)
                 thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(p.foreground, p.muted))

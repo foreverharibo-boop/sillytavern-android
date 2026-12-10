@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private val session get() = (application as FlightApp).session
     private lateinit var webContainer: FrameLayout
     private lateinit var statusText: TextView
-    private lateinit var modeButton: TextView
+    private lateinit var modeButton: ImageButton
     private var settingsDialog: Dialog? = null
     private var settingsStatus: TextView? = null
     private lateinit var emptyState: LinearLayout
@@ -36,11 +36,9 @@ class MainActivity : Activity() {
     private var saveDialog: SaveFileDialog? = null
     private var webPageDialog: WebPageDialog? = null
     private var webPageDialogId: Long? = null
-    private var authDialog: AlertDialog? = null
+    private var authDialog: LoginDialog? = null
     private var appModal: AppModal? = null
     private var authDialogId: Long? = null
-    private var authUsername: EditText? = null
-    private var authPassword: EditText? = null
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,14 +84,15 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        modeButton = TextView(this).apply {
-            textSize = 20f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
-            setPadding(dp(6), 0, dp(6), 0)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        modeButton = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_status_dot)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
             setOnClickListener { toggleMode() }
         }
         top.addView(modeButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        top.addView(iconButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        top.addView(iconButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() }.apply {
+            setPadding(dp(17), dp(17), dp(17), dp(17))
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         top.addView(iconButton(R.drawable.ic_settings, "설정") { showSettings() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(top)
@@ -190,17 +189,12 @@ class MainActivity : Activity() {
 
     private fun updateUi() {
         if (destroyingUi || isFinishing || isDestroyed) return
-        modeButton.text = when {
-            session.active -> "●"
-            session.keepAliveChoice.enabled -> "◌"
-            else -> "○"
-        }
         modeButton.contentDescription = when {
             session.active -> "백그라운드 실행 켜짐. 눌러서 끄기"
             session.keepAliveChoice.enabled -> "백그라운드 켜짐 설정 저장됨. 실행 대기 중. 눌러서 끄기"
             else -> "백그라운드 실행 꺼짐. 눌러서 켜기"
         }
-        uiTheme.bind(modeButton, if (session.active) NativeTheme.Role.MODE_ON else NativeTheme.Role.MODE_OFF, 16)
+        uiTheme.bind(modeButton, if (session.active) NativeTheme.Role.STATUS_ON else NativeTheme.Role.STATUS_OFF, 24)
         statusText.text = session.status
         statusText.visibility = if (session.rendererGone || listOf("실패", "확인해", "중단", "취소", "필요합니다").any { session.status.contains(it) }) View.VISIBLE else View.GONE
         settingsStatus?.text = session.status
@@ -306,15 +300,9 @@ class MainActivity : Activity() {
     }
 
     private fun dismissAuthDialog() {
-        authDialog?.setOnCancelListener(null)
-        authDialog?.setOnDismissListener(null)
-        authUsername?.text?.clear()
-        authPassword?.text?.clear()
-        authDialog?.dismiss()
+        authDialog?.dismissSilently()
         authDialog = null
         authDialogId = null
-        authUsername = null
-        authPassword = null
     }
 
     private fun showPendingHttpAuth() {
@@ -322,63 +310,11 @@ class MainActivity : Activity() {
         if (authDialogId != request?.id) dismissAuthDialog()
         if (request == null || !session.foreground || isFinishing || isDestroyed) return
         if (authDialogId == request.id && authDialog?.isShowing == true) return
-        val username = EditText(this).apply {
-            hint = "아이디"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setSingleLine(); isSaveEnabled = false
-        }
-        val password = EditText(this).apply {
-            hint = "비밀번호"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(); isSaveEnabled = false
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-        }
-        val remember = CheckBox(this).apply {
-            text = "로그인 유지"; isChecked = true; isSaveEnabled = false
-        }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            setPadding(dp(22), dp(8), dp(22), dp(8))
-            addView(username); addView(password); addView(remember)
-        }
-        val dialog = AlertDialog.Builder(this).setTitle("실리 서버 로그인")
-            .setMessage("${request.host}\n\n삼성브라우저에서 이 서버에 접속할 때 쓰는 아이디·비밀번호를 입력해 주세요.")
-            .setView(form)
-            .setPositiveButton("로그인", null)
-            .setNegativeButton("취소") { _, _ -> session.cancelHttpAuth(request.id) }
-            .create()
-        authDialog = dialog
         authDialogId = request.id
-        authUsername = username
-        authPassword = password
-        dialog.setCanceledOnTouchOutside(false)
-        dialog.setOnCancelListener { session.cancelHttpAuth(request.id) }
-        dialog.setOnDismissListener {
-            username.text.clear(); password.text.clear()
-            if (session.httpAuth.pending?.id == request.id) session.cancelHttpAuth(request.id)
-            if (authDialogId == request.id) {
-                authDialog = null; authDialogId = null; authUsername = null; authPassword = null
-            }
-        }
-        dialog.setOnShowListener {
-            val submit = {
-                if (username.text.isEmpty()) username.error = "아이디를 입력해 주세요."
-                else {
-                    session.submitHttpAuth(request.id, username.text.toString(), password.text.toString(), remember.isChecked)
-                    username.text.clear(); password.text.clear()
-                    dialog.dismiss()
-                }
-            }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
-            password.setOnEditorActionListener { _, action, _ ->
-                if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { submit(); true } else false
-            }
-        }
-        form.isFocusableInTouchMode = true; form.requestFocus()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        dialog.show()
-        uiTheme.watch(dialog)
+        authDialog = LoginDialog(this, request.host, uiTheme,
+            submit = { username, password, remember -> session.submitHttpAuth(request.id, username, password, remember) },
+            cancelRequest = { session.cancelHttpAuth(request.id) }
+        ).also { it.show() }
     }
 
     private fun toggleMode() {

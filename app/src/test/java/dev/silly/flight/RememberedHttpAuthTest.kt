@@ -17,6 +17,23 @@ class RememberedHttpAuthTest {
     }
     private val scope = AuthScope(UrlRules.origin("http://localhost:8000/")!!, "SillyTavern")
     private fun credentials() = LoginCredentials("user", "password")
+    @Test fun simultaneousFirstChallengesReuseSavedLoginWithoutDeletingIt() {
+        val vault = MemoryVault(); vault.write(scope, credentials())
+        val flow = RememberedHttpAuth(vault)
+        val first = flow.challenge(scope, true)
+        assertNotNull(first)
+        assertSame(first, flow.challenge(scope, true))
+        assertNotNull(vault.read(scope))
+        flow.accepted()
+        assertEquals("password", RememberedHttpAuth(vault).challenge(scope, true)?.password)
+    }
+    @Test fun simultaneousChallengesKeepManualRememberChoiceUntilSuccess() {
+        val vault = MemoryVault(); val flow = RememberedHttpAuth(vault)
+        flow.manual(scope, credentials(), true)
+        assertNotNull(flow.challenge(scope, true))
+        assertTrue(flow.accepted())
+        assertEquals("password", RememberedHttpAuth(vault).challenge(scope, true)?.password)
+    }
     @Test fun savesOnlyAfterSuccessAndRestoresInNewSession() {
         val vault = MemoryVault(); val first = RememberedHttpAuth(vault)
         first.manual(scope, credentials(), true)
@@ -28,7 +45,7 @@ class RememberedHttpAuthTest {
         val vault = MemoryVault(); vault.write(scope, credentials())
         val flow = RememberedHttpAuth(vault)
         assertNotNull(flow.challenge(scope, true))
-        assertNull(flow.challenge(scope, true)); assertNull(vault.read(scope))
+        assertNull(flow.challenge(scope, false)); assertNull(vault.read(scope))
         assertNull(flow.challenge(scope, true))
         flow.manual(scope, LoginCredentials("u", "new"), true); flow.accepted()
         assertEquals("new", RememberedHttpAuth(vault).challenge(scope, true)?.password)
@@ -76,13 +93,18 @@ class RememberedHttpAuthTest {
         val vault = MemoryVault(); vault.writesFail = true
         val flow = RememberedHttpAuth(vault); flow.manual(scope, credentials(), true)
         assertFalse(flow.accepted()); assertTrue(flow.accepted())
-        assertNull(flow.challenge(scope, true))
+        assertNotNull(flow.challenge(scope, true))
+        assertNull(RememberedHttpAuth(vault).challenge(scope, true))
     }
-    @Test fun successfulAutoLoginIsNotRepeatedUntilExplicitNavigation() {
+    @Test fun successfulLoginWorksForLaterResourcesUntilServerRejectsIt() {
         val vault = MemoryVault(); vault.write(scope, credentials())
         val flow = RememberedHttpAuth(vault)
         assertNotNull(flow.challenge(scope, true)); flow.accepted()
-        assertNull(flow.challenge(scope, true)); flow.reset()
+        assertNotNull(flow.challenge(scope, true)); flow.reset()
         assertNotNull(flow.challenge(scope, true))
+        flow.accepted()
+        assertNull(flow.challenge(scope, false))
+        assertNull(flow.challenge(scope, true))
+        assertNull(vault.read(scope))
     }
 }
