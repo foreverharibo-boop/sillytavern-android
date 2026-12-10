@@ -85,9 +85,9 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        modeButton = toolbarButton(R.drawable.ic_status_dot, "백그라운드 실행") { toggleMode() }
+        modeButton = toolbarButton(R.drawable.ic_status_dot, "백그라운드 실행", endSpacing = 6) { toggleMode() }
         top.addView(modeButton)
-        top.addView(toolbarButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() })
+        top.addView(toolbarButton(R.drawable.ic_refresh, "화면 새로고침", endSpacing = 6) { showRefreshConfirmation() })
         top.addView(toolbarButton(R.drawable.ic_settings, "설정") { showSettings() })
         header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(top)
@@ -341,7 +341,7 @@ class MainActivity : Activity() {
         }
     }
     private val ink get() = uiTheme.palette.foreground
-    private fun toolbarButton(icon: Int, label: String, action: () -> Unit) = ImageButton(this).apply {
+    private fun toolbarButton(icon: Int, label: String, endSpacing: Int = 0, action: () -> Unit) = ImageButton(this).apply {
         // CENTER uses the vector's intrinsic size. Padding does not shrink CENTER images.
         // Keep the compact button cells separate from the drawable dimensions.
         scaleType = ImageView.ScaleType.CENTER
@@ -349,7 +349,7 @@ class MainActivity : Activity() {
         minimumWidth = 0; minimumHeight = 0
         uiTheme.bind(this, NativeTheme.Role.ICON, 10)
         setPadding(0, 0, 0, 0)
-        layoutParams = LinearLayout.LayoutParams(dp(20), dp(32))
+        layoutParams = LinearLayout.LayoutParams(dp(20), dp(32)).apply { marginEnd = dp(endSpacing) }
         setOnClickListener { action() }
     }
     private fun iconButton(icon: Int, label: String, action: () -> Unit) = ImageButton(this).apply {
@@ -404,61 +404,27 @@ class MainActivity : Activity() {
             text = session.status; textSize = 10f; uiTheme.bind(this, NativeTheme.Role.MUTED); setPadding(dp(12), 0, dp(12), dp(6))
         }
         card.addView(settingsStatus)
-        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        card.addView(tabs)
         card.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val pages = List(3) { LinearLayout(this).apply { orientation = LinearLayout.VERTICAL } }
-        pages.forEach { card.addView(it) }
-        val tabButtons = listOf("일반", "알림", "관리").mapIndexed { index, name ->
-            TextView(this).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER
-                minHeight = dp(48); isClickable = true; isFocusable = true
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-                setOnClickListener {
-                    pages.forEachIndexed { i, page -> page.visibility = if (i == index) View.VISIBLE else View.GONE }
-                    for (i in 0 until tabs.childCount) {
-                        val tab = tabs.getChildAt(i) as TextView
-                        tab.isSelected = i == index
-                        tab.typeface = Typeface.create("sans-serif", if (i == index) Typeface.BOLD else Typeface.NORMAL)
-                        uiTheme.bind(tab, if (i == index) NativeTheme.Role.TAB_SELECTED else NativeTheme.Role.TAB, 8)
-                    }
-                }
-                tabs.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-        }
-        pages[0].addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
-        pages[0].addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
-        pages[1].addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
+        val items = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        card.addView(items)
+        items.addView(settingRow(R.drawable.ic_server, "접속 주소", session.target) { dialog.dismiss(); showAddress() })
+        items.addView(settingRow(R.drawable.ic_hide, "상단바 숨기기", "다시 보려면 뒤로가기") { dialog.dismiss(); setToolbarHidden(true) })
+        items.addView(settingRow(R.drawable.ic_bell, "알림 설정", "캐릭터 프사 · 잠금화면 · 번역 완료 알림") {
             dialog.dismiss(); showNotificationMessages()
         })
-        pages[1].addView(settingRow(R.drawable.ic_bell, "알림 · 배터리", "Android 시스템 설정 열기") {
+        items.addView(settingRow(R.drawable.ic_bell, "알림 · 배터리", "Android 시스템 설정 열기") {
             dialog.dismiss(); startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
-        pages[2].addView(settingRow(R.drawable.ic_update, "앱 업데이트", "현재 ${(application as FlightApp).updater.currentVersion}") {
+        items.addView(settingRow(R.drawable.ic_update, "앱 업데이트", "현재 ${(application as FlightApp).updater.currentVersion}") {
             dialog.dismiss(); updateDialog.show()
         })
-        pages[2].addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
-        val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val more = TextView(this).apply {
-            text = "문제 해결  ›"; textSize = 12f; uiTheme.bind(this, NativeTheme.Role.MUTED)
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(14), 0)
-            minHeight = dp(48); isClickable = true; isFocusable = true
-            setOnClickListener {
-                val open = advanced.visibility != View.VISIBLE
-                advanced.visibility = if (open) View.VISIBLE else View.GONE
-                text = if (open) "문제 해결  ⌄" else "문제 해결  ›"
-                contentDescription = if (open) "문제 해결 접기" else "문제 해결 펼치기"
-            }
-        }
-        pages[2].addView(more)
-        advanced.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
-        advanced.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
+        items.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        items.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
+        items.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
             dialog.dismiss()
             session.forgetSavedLogin()
             toast("저장된 로그인 정보를 삭제했습니다. 다음 실행 때 다시 로그인해 주세요.")
         })
-        pages[2].addView(advanced)
-        tabButtons[0].performClick()
         val limit = (resources.displayMetrics.heightPixels * .8f).toInt()
         val scroll = object : ScrollView(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {

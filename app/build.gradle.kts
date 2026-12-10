@@ -12,8 +12,8 @@ android {
         manifestPlaceholders["appLabel"] = "SillyTavern"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.1.48-test"
+        versionCode = 50
+        versionName = "0.1.49-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

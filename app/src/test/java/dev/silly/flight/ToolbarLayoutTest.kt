@@ -34,8 +34,8 @@ class ToolbarLayoutTest {
             top.layout(0,0,top.measuredWidth,top.measuredHeight)
             val buttons = (0 until top.childCount).map { top.getChildAt(it) }.filterIsInstance<ImageButton>()
             assertEquals(3, buttons.size)
-            assertEquals(60, buttons.last().right - buttons.first().left)
-            buttons.zipWithNext().forEach { (left, right) -> assertEquals(left.right, right.left) }
+            assertEquals(72, buttons.last().right - buttons.first().left)
+            buttons.zipWithNext().forEach { (left, right) -> assertEquals(left.right + 6, right.left) }
             for ((button, size) in buttons.zip(listOf(8f, 16f, 16f))) {
                 val bounds = RectF(button.drawable.bounds)
                 button.imageMatrix.mapRect(bounds)
