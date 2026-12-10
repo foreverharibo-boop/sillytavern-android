@@ -75,6 +75,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(2), 0)
+            minimumHeight = dp(48)
         }
         top.addView(ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -84,16 +85,10 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(8), 0, dp(8), 0); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        modeButton = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_status_dot)
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            setOnClickListener { toggleMode() }
-        }
-        top.addView(modeButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        top.addView(iconButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() }.apply {
-            setPadding(dp(17), dp(17), dp(17), dp(17))
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        top.addView(iconButton(R.drawable.ic_settings, "설정") { showSettings() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        modeButton = toolbarButton(R.drawable.ic_status_dot, "백그라운드 실행") { toggleMode() }
+        top.addView(modeButton)
+        top.addView(toolbarButton(R.drawable.ic_refresh, "화면 새로고침") { showRefreshConfirmation() })
+        top.addView(toolbarButton(R.drawable.ic_settings, "설정") { showSettings() })
         header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         header.addView(top)
         // Normal connection text belongs in settings, not a permanent second toolbar row.
@@ -346,6 +341,17 @@ class MainActivity : Activity() {
         }
     }
     private val ink get() = uiTheme.palette.foreground
+    private fun toolbarButton(icon: Int, label: String, action: () -> Unit) = ImageButton(this).apply {
+        // CENTER uses the vector's intrinsic size. Padding does not shrink CENTER images.
+        // Keep the compact button cells separate from the drawable dimensions.
+        scaleType = ImageView.ScaleType.CENTER
+        setImageResource(icon); contentDescription = label
+        minimumWidth = 0; minimumHeight = 0
+        uiTheme.bind(this, NativeTheme.Role.ICON, 10)
+        setPadding(0, 0, 0, 0)
+        layoutParams = LinearLayout.LayoutParams(dp(20), dp(32))
+        setOnClickListener { action() }
+    }
     private fun iconButton(icon: Int, label: String, action: () -> Unit) = ImageButton(this).apply {
         setImageResource(icon); setColorFilter(ink); contentDescription = label
         setPadding(dp(14), dp(14), dp(14), dp(14))
