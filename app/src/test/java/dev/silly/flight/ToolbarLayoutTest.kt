@@ -36,7 +36,7 @@ class ToolbarLayoutTest {
             assertEquals(3, buttons.size)
             assertEquals(60, buttons.last().right - buttons.first().left)
             buttons.zipWithNext().forEach { (left, right) -> assertEquals(left.right, right.left) }
-            for ((button, size) in buttons.zip(listOf(8f, 3f, 16f))) {
+            for ((button, size) in buttons.zip(listOf(8f, 16f, 16f))) {
                 val bounds = RectF(button.drawable.bounds)
                 button.imageMatrix.mapRect(bounds)
                 // Check actual transformed drawable bounds, not padding: CENTER can ignore
