@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         val top = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(2), 0)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), 0, dp(10), 0)
             minimumHeight = dp(48)
         }
         top.addView(ImageView(this).apply {
