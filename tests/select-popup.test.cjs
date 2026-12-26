@@ -157,3 +157,57 @@ for (const mobile of [true, false]) {
   } finally {await context.close();}
  });
 }
+
+test('large menus yield, reach the selected row and cancel obsolete search chunks',async()=>{
+ const {context,page}=await fixture(`<select id="s">${Array.from({length:2500},(_,i)=>`<option value="v${i}" ${i===2499?'selected':''}>Book ${i}</option>`).join('')}</select>`);
+ try {
+  const first=await page.evaluate(()=>{
+   document.querySelector('#s').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+   const root=Array.from(document.querySelectorAll('div')).find(e=>e.shadowRoot)?.shadowRoot;
+   return {count:root.querySelectorAll('.option').length,busy:root.querySelector('.list').getAttribute('aria-busy')};
+  });
+  assert.ok(first.count>0&&first.count<=80);assert.equal(first.busy,'true');
+  await page.locator('.list[aria-busy]').waitFor({state:'detached'});
+  assert.equal(await page.locator('.option').count(),2500);
+  assert.equal(await page.locator('.option[aria-selected=true]').evaluate(e=>e.getRootNode().activeElement===e),true);
+  await page.evaluate(()=>{
+   const root=Array.from(document.querySelectorAll('div')).find(e=>e.shadowRoot)?.shadowRoot;
+   const field=root.querySelector('input');
+   for(const term of ['Book','Book 2499']){field.value=term;field.dispatchEvent(new Event('input',{bubbles:true}));}
+  });
+  await page.locator('.list[aria-busy]').waitFor({state:'detached'});
+  assert.equal(await page.locator('.option').count(),1);
+  assert.equal(await page.locator('.option .label').textContent(),'Book 2499');
+  await page.locator('.option').click();assert.equal(await page.locator('#s').inputValue(),'v2499');
+ }finally{await context.close();}
+});
+
+test('search reuses option buttons and irrelevant select style changes do not rebuild the menu',async()=>{
+ const {context,page}=await fixture(`<select id="s">${Array.from({length:160},(_,i)=>`<option value="${i}">Book ${i}</option>`).join('')}</select>`);
+ try {
+  await page.locator('#s').tap();await page.locator('.list[aria-busy]').waitFor({state:'detached'});
+  await page.evaluate(()=>{
+   window.createdButtons=0;
+   const create=document.createElement.bind(document);document.createElement=(name,...args)=>{if(name==='button')createdButtons++;return create(name,...args);};
+   const root=Array.from(document.querySelectorAll('div')).find(e=>e.shadowRoot)?.shadowRoot;
+   window.firstMenuRow=root.querySelector('.option');
+  });
+  await page.locator('input[type=search]').fill('Book 159');await page.locator('.list[aria-busy]').waitFor({state:'detached'});
+  await page.locator('input[type=search]').fill('');await page.locator('.list[aria-busy]').waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>createdButtons),0);
+  assert.equal(await page.locator('.option').first().evaluate(e=>e===firstMenuRow),true);
+  await page.evaluate(()=>{
+   window.menuReplacements=0;
+   const root=Array.from(document.querySelectorAll('div')).find(e=>e.shadowRoot)?.shadowRoot;
+   const list=root.querySelector('.list'), replace=list.replaceChildren.bind(list);
+   list.replaceChildren=(...args)=>{menuReplacements++;return replace(...args);};
+   for(let i=0;i<100;i++)document.querySelector('#s').style.width=(200+i)+'px';
+  });
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await page.evaluate(()=>menuReplacements),0);
+  await page.locator('input[type=search]').fill('Book');
+  await page.locator('.close').click();
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,60)));
+  assert.equal(await page.locator('dialog').evaluate(e=>e.open),false);
+ }finally{await context.close();}
+});

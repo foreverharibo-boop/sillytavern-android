@@ -29,7 +29,8 @@
     return (result >>> 0).toString(36);
   }
   function swipe(message) { return message?.swipe_id == null || message.swipe_id === '' ? null : Number(message.swipe_id); }
-  function version(message) { return `${swipe(message) ?? 'none'}:${hash(sourceOf(message))}`; }
+  // Keep source references for duplicate detection; opening a chat must not hash its entire history.
+  function version(message) { return { swipe: swipe(message), source: sourceOf(message) }; }
   function resetChat(next) {
     chat = next; tracked.clear(); known.clear(); swipeStopped = false;
     // A completed multi-send result belongs to its captured sender, even after a chat switch.
@@ -149,7 +150,8 @@
       const message = ctx?.chat?.[id];
       if (!message || message.is_user || message.is_system || !sourceOf(message).trim()) return;
       const signature = version(message);
-      if (known.get(id) === signature) return;
+      const previous = known.get(id);
+      if (previous?.swipe === signature.swipe && previous.source === signature.source) return;
       known.set(id, signature);
       const key = String(++sequence);
       const name = senderName(message, ctx);
@@ -160,32 +162,42 @@
       const kind = type === 'swipe' ? 'swipe' : 'reply';
       if (kind === 'swipe') diagnostics.swipes++; else diagnostics.replies++;
       sendJob(kind, id, job);
-      scan();
+      scan(id);
     } catch (_) { /* never interrupt SillyTavern's event chain */ }
   }
-  function scan() {
+  function scan(onlyId) {
     try {
       const ctx = current();
-      for (const [id, job] of tracked) {
-        if (job.done) continue;
+      const jobs = Number.isInteger(onlyId) ? [[onlyId, tracked.get(onlyId)]] : tracked;
+      for (const [id, job] of jobs) {
+        if (!job || job.done) continue;
         const message = ctx?.chat?.[id];
         if (!message || message.is_user || message.is_system) { tracked.delete(id); continue; }
         const currentSwipe = swipe(message);
         if (currentSwipe !== job.swipe && !(job.swipe === null && currentSwipe === 0)) { tracked.delete(id); continue; }
-        const source = sourceOf(message);
-        if (!source.trim()) continue;
-        const sourceHash = hash(source);
         const extras = [message.extra, currentSwipe == null ? null : message.swipe_info?.[currentSwipe]?.extra];
-        const record = extras.flatMap(extra => translationKeys.map(key => extra?.[key])).find(record =>
-          record && record.sourceHash === sourceHash && typeof record.translation === 'string' && record.translation.trim()
-          && (record.swipeId == null || record.swipeId === currentSwipe)
-          && extras.some(extra => extra?.display_text === record.translation));
+        // Most pending replies have no applied translation. Do not read/hash their
+        // bodies on every timer tick. Preserve polling for translators without events.
+        let source;
+        const record = extras.flatMap(extra => translationKeys.map(key => extra?.[key])).find(record => {
+          if (!record || typeof record.translation !== 'string' || !record.translation.trim()
+            || (record.swipeId != null && record.swipeId !== currentSwipe)
+            || !extras.some(extra => extra?.display_text === record.translation)) return false;
+          source ??= sourceOf(message);
+          if (!source.trim()) return false;
+          if (job.hashSource !== source) {
+            job.hashSource = source;
+            job.sourceHash = hash(source);
+          }
+          return record.sourceHash === job.sourceHash;
+        });
         if (!record) continue; // No success from a spinner disappearing, generation end, or old display text.
         job.done = true; diagnostics.translations++; sendJob('translation', id, job);
       }
     } catch (_) { /* observation only */ }
   }
   function hook() {
+    if (context) return;
     const ctx = current(), types = ctx?.eventTypes || ctx?.event_types;
     if (!ctx?.eventSource?.on || !types?.MESSAGE_RECEIVED) return;
     if (context === ctx.eventSource) return;
@@ -198,7 +210,7 @@
     });
     if (types.GENERATION_STOPPED) context.on(types.GENERATION_STOPPED, () => { swipeStopped = true; });
     if (types.CHAT_CHANGED) context.on(types.CHAT_CHANGED, () => resetChat(window.SillyTavern?.getContext?.()?.chat));
-    if (types.CHARACTER_MESSAGE_RENDERED) context.on(types.CHARACTER_MESSAGE_RENDERED, scan);
+    if (types.CHARACTER_MESSAGE_RENDERED) context.on(types.CHARACTER_MESSAGE_RENDERED, id => scan(id));
     diagnostics.hooked = true;
   }
   window.__sillyFlightAlertsV1 = {

@@ -60,30 +60,51 @@
     }
   }
 
+  let pendingFrame = 0, pendingPromotion = false;
+  function scheduleSync(promote) {
+    pendingPromotion ||= promote;
+    if (pendingFrame) return;
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = 0;
+      const promotion = pendingPromotion; pendingPromotion = false;
+      sync(promotion);
+    });
+  }
   const observer = new MutationObserver(records => {
     let changed = false, promote = false;
+    const added = new Set();
     for (const record of records) {
       if (record.type === 'attributes') {
         if (record.target.tagName !== 'DIALOG') continue;
         dialogs.delete(record.target);
         remember(record.target);
-        changed = true;
-        promote = true;
+        changed = true; promote = true;
         continue;
       }
       if (record.target === previousContainer) changed = true;
-      for (const node of [...record.addedNodes, ...record.removedNodes]) {
-        if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        const relevant = node.matches(selector) ? [node] : [];
-        relevant.push(...node.querySelectorAll(selector));
-        for (const item of relevant) {
-          if (item.tagName === 'DIALOG') { remember(item); promote = true; }
-          changed = true;
-        }
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.isConnected) added.add(node);
       }
     }
-    // Ignore text streaming, toast countdowns and unrelated page mutations.
-    if (changed) sync(promote);
+    // Removed trees need no recursive selector scan: only already tracked dialogs
+    // and the current toast container can require rescuing/reparenting.
+    for (const dialog of dialogs) if (!isModal(dialog)) changed = true;
+    if (previousContainer && !previousContainer.isConnected) changed = true;
+    for (const node of added) {
+      let nested = false;
+      for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+        if (added.has(parent)) { nested = true; break; }
+      }
+      if (nested) continue;
+      const relevant = node.matches(selector) ? [node] : [];
+      // Leaf elements (including streaming text wrappers) contain no candidates.
+      if (node.childElementCount) relevant.push(...node.querySelectorAll(selector));
+      for (const item of relevant) {
+        if (item.tagName === 'DIALOG') { remember(item); promote = true; }
+        changed = true;
+      }
+    }
+    if (changed) scheduleSync(promote);
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
   sync();

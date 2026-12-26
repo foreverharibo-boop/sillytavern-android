@@ -124,3 +124,23 @@ test('nonmodal dialogs stay untouched and older engines retain modal ownership w
     await page.locator('.reload').tap();
   } finally { await context.close(); }
 });
+
+test('discarded and overlapping menu trees are not recursively scanned once per mutation',async()=>{
+ const {context,page}=await fixture();
+ try {
+  const scans=await page.evaluate(async()=>{
+   let count=0;const query=Element.prototype.querySelectorAll;
+   Element.prototype.querySelectorAll=function(selector){if(selector==='dialog, #toast-container')count++;return query.call(this,selector);};
+   const discarded=document.createElement('section');document.body.append(discarded);
+   for(let i=0;i<1000;i++){const row=document.createElement('div');row.innerHTML='<span>menu row</span>';discarded.append(row);}
+   discarded.remove();
+   const live=document.createElement('section');document.body.append(live);
+   for(let i=0;i<1000;i++){const row=document.createElement('div');row.innerHTML='<span>menu row</span>';live.append(row);}
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   Element.prototype.querySelectorAll=query;return count;
+  });
+  assert.ok(scans<=1,`expected one connected root scan, got ${scans}`);
+  await open(page,'a');await page.evaluate(()=>notify());await settle(page);
+  assert.equal(await hitToast(page),true);
+ }finally{await context.close();}
+});

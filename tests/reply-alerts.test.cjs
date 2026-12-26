@@ -152,3 +152,30 @@ test('unrelated or malformed simulation events never create an alert',()=>{
  }
  assert.equal(h.events().length,0);
 });
+
+test('idle untranslated replies never hash bodies, stale records hash once, source edits invalidate cache',()=>{
+ const h=harness();h.connect();
+ let work=0;
+ const measuredMath=Object.create(Math);measuredMath.imul=(a,b)=>{work++;return Math.imul(a,b);};
+ h.sandbox.Math=measuredMath;
+ for(let i=0;i<64;i++)h.add('x'.repeat(10000)+i);
+ for(let i=0;i<100;i++)h.tick();
+ assert.equal(work,0,'untranslated replies must not repeatedly scan full bodies');
+ const id=63, message=h.ctx.chat[id];
+ h.translated(id,'stale',{sourceHash:'mismatch'});h.tick();
+ const once=work;
+ assert.equal(once,message.mes.length);
+ for(let i=0;i<100;i++)h.tick();
+ assert.equal(work,once,'unchanged stale record reuses its source hash');
+ message.swipes[0]+='edited';h.tick();
+ assert.equal(work,once+message.swipes[0].length,'source change invalidates the hash');
+ h.translated(id);h.tick();h.tick();
+ assert.equal(h.events().filter(e=>e.kind==='translation').length,1);
+});
+
+test('switching to a long restored history never hashes its message bodies',()=>{
+ const h=harness();h.connect();let work=0;
+ const measuredMath=Object.create(Math);measuredMath.imul=(a,b)=>{work++;return Math.imul(a,b);};h.sandbox.Math=measuredMath;
+ h.ctx.chat=Array.from({length:1000},(_,i)=>({mes:'x'.repeat(10000)+i}));h.emit('changed');h.tick();
+ assert.equal(work,0);h.emit('received',999,'normal');assert.equal(h.events().length,0);
+});

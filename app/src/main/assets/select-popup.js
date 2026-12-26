@@ -56,7 +56,17 @@
   function colors(values) {
     for (const [key,value] of Object.entries(values)) dialog.style.setProperty('--'+key,value);
   }
+  function cancelRender(state) {
+    if (!state) return;
+    clearTimeout(state.renderTimer);
+    cancelAnimationFrame(state.mutationFrame);
+    state.mutationFrame = 0;
+    state.renderTimer = null;
+    state.renderRevision++;
+  }
   function cleanup() {
+    cancelRender(active);
+    list.removeAttribute('aria-busy');
     const previous=active;active=null;previous?.observer.disconnect();previous?.unsubscribe();
     if(previous?.select.isConnected)previous.select.focus({preventScroll:true});
   }
@@ -74,46 +84,89 @@
       select.dispatchEvent(new Event('change', {bubbles:true}));
     }
   }
-  function render() {
+  function render(focusSelection = false) {
     if (!active) return;
-    const select = active.select, filter = search.value.trim().toLocaleLowerCase();
+    const state = active;
+    cancelRender(state);
+    const revision = state.renderRevision;
+    const filter = search.value.trim().toLocaleLowerCase();
+    const options = Array.from(state.select.options);
+    const liveOptions = new Set(options);
+    for (const option of state.rows.keys()) if (!liveOptions.has(option)) state.rows.delete(option);
     list.replaceChildren();
-    let count = 0, lastGroup = null;
-    for (const option of select.options) {
-      if (option.hidden || option.parentElement?.hidden) continue;
-      const label = option.label || option.textContent || '';
-      if (filter && !label.toLocaleLowerCase().includes(filter)) continue;
-      const group = option.parentElement?.tagName === 'OPTGROUP' ? option.parentElement : null;
-      if (group && group !== lastGroup) {
-        const heading = document.createElement('div');heading.className='group';heading.textContent=group.label;list.append(heading);
+    list.setAttribute('aria-busy', 'true');
+    let cursor = 0, count = 0, lastGroup = null, selectedRow = null, firstRow = null;
+    // Yield between chunks so a large lorebook/model menu can paint and accept a
+    // search/close tap. A new search, mutation or close cancels the old chunks.
+    function appendChunk() {
+      if (active !== state || revision !== state.renderRevision) return;
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(cursor + 80, options.length);
+      for (; cursor < end; cursor++) {
+        const option = options[cursor];
+        if (option.hidden || option.parentElement?.hidden) continue;
+        const label = option.label || option.textContent || '';
+        if (filter && !label.toLocaleLowerCase().includes(filter)) continue;
+        const group = option.parentElement?.tagName === 'OPTGROUP' ? option.parentElement : null;
+        if (group && group !== lastGroup) {
+          const heading = document.createElement('div');heading.className='group';heading.textContent=group.label;fragment.append(heading);
+        }
+        lastGroup = group;
+        let row = state.rows.get(option);
+        if (!row) {
+          row=document.createElement('button');row.type='button';row.className='option';row.setAttribute('role','option');
+          const text=document.createElement('span');text.className='label';
+          const check=document.createElement('span');check.className='check';check.setAttribute('aria-hidden','true');
+          row.append(text,check);row.addEventListener('click',()=>choose(option));state.rows.set(option,row);
+        }
+        row.setAttribute('aria-selected',String(option.selected));row.disabled=disabled(option);
+        if(row.firstChild.textContent!==label)row.firstChild.textContent=label;
+        const check=option.selected?'✓':'';
+        if(row.lastChild.textContent!==check)row.lastChild.textContent=check;
+        if(!row.disabled){firstRow??=row;if(option.selected)selectedRow=row;}
+        fragment.append(row);count++;
       }
-      lastGroup=group;
-      const row=document.createElement('button');row.type='button';row.className='option';row.setAttribute('role','option');
-      row.setAttribute('aria-selected', String(option.selected));row.disabled=disabled(option);
-      const text=document.createElement('span');text.className='label';text.textContent=label;
-      const check=document.createElement('span');check.className='check';check.setAttribute('aria-hidden','true');check.textContent=option.selected?'✓':'';
-      row.append(text,check);row.addEventListener('click',()=>choose(option));list.append(row);count++;
+      list.append(fragment);
+      if (cursor < options.length) {
+        state.renderTimer = setTimeout(appendChunk, 0);
+      } else {
+        list.removeAttribute('aria-busy');
+        if (!count) { const empty=document.createElement('div');empty.className='empty';empty.textContent='일치하는 항목이 없어요';list.append(empty); }
+        const selected = selectedRow || firstRow;
+        if (focusSelection && dialog.open && !state.interacted && selected) {
+          selected.focus({preventScroll:true});selected.scrollIntoView({block:'nearest'});
+        }
+      }
     }
-    if (!count) { const empty=document.createElement('div');empty.className='empty';empty.textContent='일치하는 항목이 없어요';list.append(empty); }
+    appendChunk();
+  }
+  function scheduleRender() {
+    if (!active || active.mutationFrame) return;
+    const state = active;
+    state.mutationFrame = requestAnimationFrame(() => {
+      state.mutationFrame = 0;
+      if (active === state) render();
+    });
   }
   function open(select) {
     if (active?.select === select && dialog.open) return;
     close();
     if (!host.isConnected) document.body.append(host);
-    const observer=new MutationObserver(()=>{if(active?.select===select)render();});
-    active={select,observer};
+    const observer=new MutationObserver(scheduleRender);
+    active={select,observer,rows:new Map(),renderRevision:0,renderTimer:null,mutationFrame:0,interacted:false};
     active.unsubscribe=window.__sillyFlightPaletteV1.subscribe(colors);
     title.textContent=clean(select.getAttribute('aria-label') || select.labels?.[0]?.textContent || select.title).slice(0,80) || '항목 선택';
     search.value='';searchBox.hidden=select.options.length < 9;
-    render();dialog.showModal();
-    observer.observe(select,{subtree:true,childList:true,characterData:true,attributes:true});
+    render(true);dialog.showModal();
+    observer.observe(select,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','label','value','selected']});
     const selected=list.querySelector('[aria-selected="true"]:not(:disabled)') || list.querySelector('.option:not(:disabled)');
     if(selected){selected.focus({preventScroll:true});selected.scrollIntoView({block:'nearest'});}
   }
   dialog.addEventListener('close',()=>{if(!dialog.open)cleanup();});
   shadow.querySelector('.close').addEventListener('click',close);
   dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}});
-  search.addEventListener('input',render);
+  search.addEventListener('input',()=>{if(active)active.interacted=true;render();});
+  for (const type of ['pointerdown','keydown','wheel']) shadow.addEventListener(type,()=>{if(active)active.interacted=true;},{capture:true,passive:true});
   list.addEventListener('keydown',event=>{
     const rows=Array.from(list.querySelectorAll('.option:not(:disabled)')), index=rows.indexOf(shadow.activeElement);
     let next;

@@ -26,3 +26,21 @@ test('missing or invalid theme colors return null for native fallback', async ()
   assert.deepEqual(await page.evaluate(code), {background:null,foreground:null});
   await page.close();
 });
+
+test('unchanged theme polling reuses the canvas and avoids repeated pixel readback',async()=>{
+ const page=await browser.newPage();
+ try {
+  await page.setContent('<body style="--SmartThemeBlurTintColor:#123456;--SmartThemeBodyColor:#abcdef"></body>');
+  await page.evaluate(()=>{
+   window.canvases=0;window.readbacks=0;
+   const create=document.createElement.bind(document);document.createElement=(name,...args)=>{if(name==='canvas')canvases++;return create(name,...args);};
+   const read=CanvasRenderingContext2D.prototype.getImageData;
+   CanvasRenderingContext2D.prototype.getImageData=function(...args){readbacks++;return read.apply(this,args);};
+  });
+  for(let i=0;i<100;i++)await page.evaluate(code);
+  assert.deepEqual(await page.evaluate(()=>[canvases,readbacks]),[1,2]);
+  await page.evaluate(()=>document.body.style.setProperty('--SmartThemeBodyColor','#ffffff'));
+  assert.deepEqual((await page.evaluate(code)).foreground,[255,255,255,255]);
+  assert.deepEqual(await page.evaluate(()=>[canvases,readbacks]),[1,3]);
+ }finally{await page.close();}
+});
