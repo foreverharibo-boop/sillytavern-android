@@ -36,7 +36,7 @@
     // never resurrect a toast container explicitly emptied/removed by toastr.
     if (!container && previousContainer?.parentElement &&
         !previousContainer.isConnected && previousContainer.childElementCount) container = previousContainer;
-    previousContainer = container;
+    previousContainer = container?.childElementCount ? container : null;
     if (!container?.childElementCount) { hide(); layer.remove(); return; }
     const owner = [...dialogs].at(-1);
     // Outside a modal, leave normal page positioning to SillyTavern.
@@ -81,6 +81,9 @@
       for (const record of records) if (record.type === 'attributes' && record.target.tagName === 'DIALOG') {
         dialogs.delete(record.target); remember(record.target);
       }
+      // A modal can be removed with its parent without ever losing [open].
+      // Only inspect the small tracked set. Do not walk removed subtrees.
+      if (dialogs.size) for (const dialog of dialogs) if (!dialog.isConnected) dialogs.delete(dialog);
       if (hadLiveToasts) scheduleSync(false);
       hadLiveToasts = false;
       return;

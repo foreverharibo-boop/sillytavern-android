@@ -71,6 +71,7 @@ open class SessionWebView(context: Context) : WebView(context) {
     var reportedWindowVisibility = View.VISIBLE
         private set
 
+    private val cycle = PresentationCycle()
     private var foreground = false
     private var frameQueued = false
     private var visualPending = false
@@ -81,7 +82,7 @@ open class SessionWebView(context: Context) : WebView(context) {
         private set
     private val foregroundFrame = Runnable {
         frameQueued = false
-        if (canPresent() && width > 0 && height > 0) {
+        if (cycle.takeFrame(canPresent() && width > 0 && height > 0)) {
             foregroundDrawRequests++
             // A fresh frame needs invalidation, not another native measure/layout.
             // In particular, do not trigger an extra layout while the IME resizes us.
@@ -103,23 +104,34 @@ open class SessionWebView(context: Context) : WebView(context) {
         }
     }
 
+    fun pauseSession() {
+        if (disposed || keepRunning) return
+        cycle.pause()
+        onPause()
+    }
+    fun resumeIfPaused() {
+        if (!disposed && cycle.takeResume()) onResume()
+    }
     fun resumeForForeground() {
         if (disposed) return
         foreground = true
-        onResume()
+        cycle.window(actualWindowVisibility == View.VISIBLE)
+        resumeIfPaused()
         requestForegroundFrame()
     }
     fun leaveForeground() {
+        touching = false
+        touchRevision++
+        cycle.leave()
         foreground = false
         cancelForegroundFrame()
     }
     private fun canPresent() = !disposed && foreground && isAttachedToWindow &&
         actualWindowVisibility == View.VISIBLE && isShown
     private fun requestForegroundFrame() {
-        if (!canPresent()) return
-        // Rebuild the view display list immediately, then synchronize one compositor frame.
-        postInvalidateOnAnimation()
-        if (!frameQueued) { frameQueued = true; postOnAnimation(foregroundFrame) }
+        if (!canPresent() || frameQueued || !cycle.pending) return
+        frameQueued = true
+        postOnAnimation(foregroundFrame)
     }
     private fun cancelForegroundFrame() {
         // A WebView constructor can dispatch visibility callbacks before this field is initialized.
@@ -131,6 +143,7 @@ open class SessionWebView(context: Context) : WebView(context) {
         requestForegroundFrame()
     }
     override fun onDetachedFromWindow() {
+        cycle.leave()
         cancelForegroundFrame()
         super.onDetachedFromWindow()
     }
@@ -144,6 +157,8 @@ open class SessionWebView(context: Context) : WebView(context) {
     }
     override fun destroy() {
         disposed = true
+        keyboardGuardReady = false
+        touchRevision++
         foreground = false
         cancelForegroundFrame()
         super.destroy()
@@ -152,9 +167,10 @@ open class SessionWebView(context: Context) : WebView(context) {
     fun keepSessionRunning(enabled: Boolean) {
         keepRunning = enabled
         applyWindowVisibility()
-        if (enabled) onResume()
+        if (enabled) resumeIfPaused()
     }
     override fun onWindowVisibilityChanged(visibility: Int) {
+        if (foreground) cycle.window(visibility == View.VISIBLE)
         actualWindowVisibility = visibility
         applyWindowVisibility()
         if (visibility == View.VISIBLE) requestForegroundFrame()

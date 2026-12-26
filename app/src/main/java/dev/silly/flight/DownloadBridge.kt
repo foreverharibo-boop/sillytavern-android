@@ -28,6 +28,7 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
         private set
     var pickerOpen = false
     private var writing = false
+    val busy: Boolean get() = writing || pickerOpen || ready != null || timeout != null
     var imageMenu: ((String) -> Unit)? = null
     private var timeout: Runnable? = null
     init { worker.post { directory.listFiles()?.forEach { it.delete() } } }
@@ -73,7 +74,15 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
                             reply("앞의 저장 창을 닫고 앱에서 다시 눌러 주세요."); return
                         }
                         timeout?.let(main::removeCallbacks)
-                        timeout = Runnable { worker.post { transfer.cancel() } }.also { main.postDelayed(it, 65000) }
+                        val deadline = Runnable { timeout = null; worker.post { transfer.cancel() } }
+                        timeout = deadline
+                        main.postDelayed(deadline, 65000)
+                        fun releaseDeadline() {
+                            if (timeout === deadline) {
+                                main.removeCallbacks(deadline)
+                                timeout = null
+                            }
+                        }
                         worker.post {
                             val id = event.optString("id")
                             try {
@@ -91,10 +100,10 @@ class DownloadBridge(private val app: Application, private val session: WebSessi
                                         return@post
                                     }
                                 }
-                                main.post { reply() }
+                                main.post { if (kind == "cancel") releaseDeadline(); reply() }
                             } catch (_: Exception) {
                                 if (transfer.id == id) transfer.cancel()
-                                main.post { reply("파일 저장 준비에 실패했습니다. 용량과 저장 공간을 확인해 주세요.") }
+                                main.post { releaseDeadline(); reply("파일 저장 준비에 실패했습니다. 용량과 저장 공간을 확인해 주세요.") }
                             }
                         }
                     }

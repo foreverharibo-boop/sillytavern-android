@@ -97,11 +97,16 @@
     } catch (_) { return null; }
   }
   function sendJob(kind, id, job) {
-    if (!job.avatar) { send(kind, job.key, job.name); return; }
+    // Retain the avatar only until both notifications have been delivered.
+    const finish = () => {
+      if (kind === 'translation' && tracked.get(id) === job) tracked.delete(id);
+    };
+    if (!job.avatar) { send(kind, job.key, job.name); finish(); return; }
     const currentToken = token;
     job.avatar.then(avatar => {
       if (token !== currentToken || tracked.get(id) !== job || window.SillyTavern?.getContext?.()?.chat !== chat) return;
       send(kind, job.key, job.name, avatar);
+      finish();
     });
   }
   function send(kind, key, name, avatar) {
@@ -167,6 +172,7 @@
   }
   function scan(onlyId) {
     try {
+      if (!tracked.size) return;
       const ctx = current();
       const jobs = Number.isInteger(onlyId) ? [[onlyId, tracked.get(onlyId)]] : tracked;
       for (const [id, job] of jobs) {

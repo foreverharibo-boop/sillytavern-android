@@ -211,3 +211,17 @@ test('search reuses option buttons and irrelevant select style changes do not re
   assert.equal(await page.locator('dialog').evaluate(e=>e.open),false);
  }finally{await context.close();}
 });
+
+test('closing releases large picker rows and cancels pending batches',async()=>{
+ const {context,page}=await fixture('<select>'+Array.from({length:2500},(_,i)=>'<option>'+i+'</option>').join('')+'</select>');
+ try {
+  await page.evaluate(()=>{for(let i=0;i<30;i++){document.querySelector('select').click();window.__sillyFlightSelectPopupV1.closeIfOpen();}});
+  await page.waitForTimeout(120);
+  assert.equal(await page.locator('.option').count(),0);
+  await page.locator('select').tap();
+  await page.locator('input[type=search]').fill('2499');
+  await page.locator('.option').click();
+  assert.equal(await page.locator('select').inputValue(),'2499');
+  assert.equal(await page.locator('.option').count(),0);
+ }finally{await context.close();}
+});

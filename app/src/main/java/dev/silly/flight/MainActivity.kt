@@ -125,6 +125,7 @@ class MainActivity : Activity() {
     }
     private fun showImageMenu(url: String) {
         if (!session.foreground || isFinishing || isDestroyed || imageDialog?.isShowing == true) return
+        refreshHiddenPalette()
         imageDialog = AlertDialog.Builder(this).setItems(arrayOf("이미지 저장")) { _, _ ->
             if (url.isEmpty()) session.downloads.saveSelectedImage() else session.downloads.request(url, imageOnly = true)
         }.setNegativeButton("취소", null).create()
@@ -133,6 +134,7 @@ class MainActivity : Activity() {
     private fun showSavePicker() {
         val download = session.downloads.ready ?: return
         if (!session.foreground || session.downloads.pickerOpen || isFinishing || isDestroyed) return
+        refreshHiddenPalette()
         session.downloads.pickerOpen = true
         saveDialog = SaveFileDialog(this, download, session.downloads,
             save = { name ->
@@ -178,6 +180,7 @@ class MainActivity : Activity() {
         toolbarHidden = hidden
         session.prefs.edit().putBoolean("toolbar_hold_hidden", hidden).apply()
         applyToolbarState()
+        if (hidden) themeMonitor.stop() else if (session.foreground) themeMonitor.start()
     }
     private fun applyToolbarState() {
         header.visibility = if (toolbarHidden) View.GONE else View.VISIBLE
@@ -185,19 +188,22 @@ class MainActivity : Activity() {
 
     private fun updateUi() {
         if (destroyingUi || isFinishing || isDestroyed) return
-        modeButton.contentDescription = when {
+        val modeDescription = when {
             session.active -> "백그라운드 실행 켜짐. 눌러서 끄기"
             session.keepAliveChoice.enabled -> "백그라운드 켜짐 설정 저장됨. 실행 대기 중. 눌러서 끄기"
             else -> "백그라운드 실행 꺼짐. 눌러서 켜기"
         }
-        uiTheme.bind(modeButton, if (session.active) NativeTheme.Role.STATUS_ON else NativeTheme.Role.STATUS_OFF, 24)
-        statusText.text = session.status
+        if (modeButton.contentDescription != modeDescription) {
+            modeButton.contentDescription = modeDescription
+            uiTheme.bind(modeButton, if (session.active) NativeTheme.Role.STATUS_ON else NativeTheme.Role.STATUS_OFF, 24)
+        }
+        if (statusText.text != session.status) statusText.text = session.status
         statusText.visibility = if (session.rendererGone || listOf("실패", "확인해", "중단", "취소", "필요합니다").any { session.status.contains(it) }) View.VISIBLE else View.GONE
-        settingsStatus?.text = session.status
+        if (settingsStatus?.text != session.status) settingsStatus?.text = session.status
         if (themePageLoads != session.pageLoads) {
             themePageLoads = session.pageLoads
             themeMonitor.stop()
-            if (session.foreground) themeMonitor.start()
+            if (session.foreground && !toolbarHidden) themeMonitor.start()
         }
         if (session.rendererGone) {
             emptyState.visibility = View.VISIBLE
@@ -216,6 +222,7 @@ class MainActivity : Activity() {
         }
         if (request == null || !session.foreground || isFinishing || isDestroyed) return
         if (webPageDialogId == request.id && webPageDialog?.isShowing == true) return
+        refreshHiddenPalette()
         webPageDialogId = request.id
         webPageDialog = WebPageDialog(this, request, uiTheme) { accepted, value ->
             if (session.webDialogs.finish(request.id, accepted, value)) updateUi()
@@ -225,11 +232,10 @@ class MainActivity : Activity() {
         super.onResume()
         updateDialog.resume()
         session.foreground = true
-        themeMonitor.start()
+        if (!toolbarHidden) themeMonitor.start()
         session.log("앱 화면 복귀")
         (session.webView as? SessionWebView)?.resumeForForeground()
         session.restoreKeepAlive()
-        session.sample { updateUi() }
         updateUi()
     }
     override fun onPause() {
@@ -239,7 +245,7 @@ class MainActivity : Activity() {
         session.foreground = false
         (session.webView as? SessionWebView)?.leaveForeground()
         session.log("앱 화면 벗어남 · 유지=${session.active}")
-        if (!session.active) session.webView?.onPause()
+        if (!session.active) (session.webView as? SessionWebView)?.pauseSession()
         // Never call pauseTimers: active tests keep the same WebView and JS context.
         super.onPause()
     }
@@ -421,6 +427,20 @@ class MainActivity : Activity() {
         })
         items.addView(View(this).apply { uiTheme.bind(this, NativeTheme.Role.DIVIDER) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(4); bottomMargin = dp(4) })
         items.addView(settingRow(R.drawable.ic_diagnostic, "진단 기록") { dialog.dismiss(); showDiagnostics() })
+        if (session.webView != null) items.addView(settingRow(R.drawable.ic_refresh, "웹뷰 다시 열기", "새로고침 후에도 느릴 때") {
+            dialog.dismiss()
+            val modal = AppModal(this, "웹뷰 다시 열기", uiTheme)
+            modal.body.addView(modal.note("현재 웹 화면을 닫고 저장된 실리 주소를 다시 열어요. 백그라운드 유지 설정과 저장된 로그인 정보는 그대로예요.\n\n진행 중인 답장·번역과 저장하지 않은 입력이 사라질 수 있어요. 작업이 끝난 뒤에만 눌러 주세요.", 14f))
+            modal.actions("다시 열기") {
+                if (pendingFiles != null || !session.reopenWebView(this, webContainer)) {
+                    toast("파일 선택, 저장 또는 로그인 창을 닫고 다시 시도해 주세요.")
+                } else {
+                    emptyState.visibility = View.GONE
+                    updateUi()
+                }
+            }
+            showAppModal(modal)
+        })
         items.addView(settingRow(R.drawable.ic_reset, "저장된 로그인 지우기") {
             dialog.dismiss()
             session.forgetSavedLogin()
@@ -452,6 +472,15 @@ class MainActivity : Activity() {
             modal.body.addView(modal.note("화면을 새로고침하시겠어요?\n진행 중인 답장·번역 작업이 중단될 수 있습니다.", 14f))
             modal.actions("새로고침") { session.reload(this); attachWeb() }
             showAppModal(modal)
+        }
+    }
+    private fun refreshHiddenPalette() {
+        if (!toolbarHidden || !session.foreground) return
+        readNativePalette { palette ->
+            if (palette != null && !destroyingUi && session.foreground && toolbarHidden) {
+                session.nativePalette = palette
+                uiTheme.update(palette)
+            }
         }
     }
     private fun readNativePalette(done: (DialogPalette?) -> Unit) {

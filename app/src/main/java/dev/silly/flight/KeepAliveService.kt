@@ -101,7 +101,7 @@ class KeepAliveService : Service() {
         session.active = false
         session.keepAliveChoice.startFinished()
         (session.webView as? SessionWebView)?.keepSessionRunning(false)
-        if (!session.foreground) session.webView?.onPause()
+        if (!session.foreground) (session.webView as? SessionWebView)?.pauseSession()
         session.log("유지 서비스 중지 · 켜짐 설정=${session.keepAliveChoice.enabled}")
         session.changed()
         stopForeground(STOP_FOREGROUND_REMOVE)

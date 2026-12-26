@@ -68,6 +68,13 @@
     cancelRender(active);
     list.removeAttribute('aria-busy');
     const previous=active;active=null;previous?.observer.disconnect();previous?.unsubscribe();
+    // Row click listeners close over the original options and their settings panel.
+    if (previous) {
+      previous.rows.clear();
+      list.replaceChildren();
+      search.value = '';
+      title.textContent = '';
+    }
     if(previous?.select.isConnected)previous.select.focus({preventScroll:true});
   }
   function close() { if (dialog.open) dialog.close(); cleanup(); }
@@ -181,11 +188,16 @@
     pointer={select,id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};event.preventDefault();
   },true);
   document.addEventListener('pointermove',event=>{if(pointer?.id===event.pointerId && Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>10)pointer.moved=true;},true);
-  document.addEventListener('pointercancel',()=>{if(pointer)suppressClick={select:pointer.select,until:Date.now()+500};pointer=null;},true);
+  function suppressDragClick(select) {
+    const guard = {select, until:Date.now()+500};
+    suppressClick = guard;
+    setTimeout(() => { if (suppressClick === guard) suppressClick = null; }, 500);
+  }
+  document.addEventListener('pointercancel',()=>{if(pointer)suppressDragClick(pointer.select);pointer=null;},true);
   document.addEventListener('pointerup',event=>{
     const press=pointer;pointer=null;
     if(!press||press.id!==event.pointerId)return;
-    if(press.moved){suppressClick={select:press.select,until:Date.now()+500};return;}
+    if(press.moved){suppressDragClick(press.select);return;}
     if(eligible(event.target)!==press.select)return;
     // Open on click, after pointerup: opening here retargets the touch-generated
     // click to the new dialog backdrop and would immediately close it.

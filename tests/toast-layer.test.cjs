@@ -162,3 +162,21 @@ test('ordinary menu and chat mutations do no subtree scanning when no toast is v
   assert.equal(await hitToast(page),true,'toast still works after idle mutations');
  }finally{await context.close();}
 });
+
+test('detached modal subtrees are released even when there are no toasts', async () => {
+  const {context,page}=await fixture({install:false});
+  try {
+    await page.evaluate(script.replace('const dialogs = new Set()', 'const dialogs = window.trackedDialogs = new Set()'));
+    const sizes=await page.evaluate(async()=>{
+      let peak=0;
+      for(let i=0;i<100;i++){
+        const shell=document.createElement('div'),modal=document.createElement('dialog');
+        shell.append(modal); document.body.append(shell);modal.showModal();await Promise.resolve();
+        peak=Math.max(peak,trackedDialogs.size);
+        shell.remove();await Promise.resolve();
+      }
+      return [peak,trackedDialogs.size];
+    });
+    assert.deepEqual(sizes,[1,0]);
+  }finally{await context.close();}
+});

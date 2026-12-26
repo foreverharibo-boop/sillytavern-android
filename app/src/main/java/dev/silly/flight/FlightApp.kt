@@ -58,6 +58,19 @@ class WebSession(private val app: FlightApp) {
     private var postedAlerts = 0
     private val rememberedAuth = RememberedHttpAuth(AndroidLoginVault(app))
     private val records = ArrayDeque<String>()
+    private val memoryHistory = ArrayDeque<String>()
+    private val started = SystemClock.elapsedRealtime()
+    private var lastMemoryAt = -60000L
+    private fun recordMemory(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastMemoryAt < 60000) return
+        lastMemoryAt = now
+        val runtime = Runtime.getRuntime()
+        val heap = (runtime.totalMemory() - runtime.freeMemory()) / 1048576L
+        val native = Debug.getNativeHeapAllocatedSize() / 1048576L
+        memoryHistory.addLast("${(now - started) / 1000}s $heap/$native")
+        while (memoryHistory.size > 8) memoryHistory.removeFirst()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private val keyboardScript by lazy { app.assets.open("keyboard-guard.js").bufferedReader().use { it.readText() } }
     fun refreshNotificationOptions() { replyNotifications.refreshOptions() }
@@ -78,6 +91,7 @@ class WebSession(private val app: FlightApp) {
         changed()
     }
     fun restoreKeepAlive() {
+        if (foreground) recordMemory()
         val ready = webView != null && !rendererGone && prefs.getBoolean("configured", false)
         if (!keepAliveChoice.beginStart(foreground, ready, active)) return
         try {
@@ -190,6 +204,7 @@ class WebSession(private val app: FlightApp) {
                     return true
                 }
                 override fun onPageStarted(web: WebView, url: String?, favicon: Bitmap?) {
+                    if (web !== webView) return
                     webDialogs.reset()
                     closeAlertBridge()
                     downloads.close()
@@ -205,7 +220,7 @@ class WebSession(private val app: FlightApp) {
                     changed()
                 }
                 override fun onPageFinished(web: WebView, url: String?) {
-                    if (!UrlRules.sameOrigin(url, target) || mainPageFailed || httpAuth.blocksPageSuccess) return
+                    if (web !== webView || !UrlRules.sameOrigin(url, target) || mainPageFailed || httpAuth.blocksPageSuccess) return
                     val load = pageLoads
                     web.evaluateJavascript(keyboardScript + "\nBoolean(window.__sillyFlightKeyboardV1)") { ready ->
                         if (web === webView && load == pageLoads && ready == "true")
@@ -271,6 +286,7 @@ class WebSession(private val app: FlightApp) {
                     changed()
                 }
                 override fun onRenderProcessGone(web: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    if (web !== webView) return true
                     webDialogs.reset()
                     closeAlertBridge()
                     downloads.close()
@@ -390,6 +406,33 @@ class WebSession(private val app: FlightApp) {
         web.loadUrl(url)
     }
 
+    // Explicit user confirmation only. Do not restart the service, wipe cookies,
+    // inject chat content, kill other WebViews, or replay a pending request.
+    fun reopenWebView(context: Context, container: ViewGroup): Boolean {
+        val old = webView ?: return false
+        if (!foreground || old.parent !== container || webDialogs.pending != null ||
+            httpAuth.pending != null || downloads.busy || !prefs.getBoolean("configured", false)) return false
+        closeAlertBridge()
+        downloads.close()
+        httpAuth.reset()
+        rememberedAuth.reset()
+        webView = null
+        wrappedContext = null
+        loadRequested = false
+        lastProbe = null
+        (old as? SessionWebView)?.leaveForeground()
+        old.webChromeClient = null
+        old.webViewClient = WebViewClient()
+        old.setDownloadListener(null)
+        old.setOnLongClickListener(null)
+        old.stopLoading()
+        container.removeView(old)
+        old.destroy()
+        log("사용자 요청으로 웹뷰 교체 · 유지=$active")
+        attach(context, container)
+        return true
+    }
+
     fun reload(context: Context) {
         webDialogs.reset()
         closeAlertBridge()
@@ -404,7 +447,9 @@ class WebSession(private val app: FlightApp) {
         val web = ensure(context)
         (web.parent as? ViewGroup)?.let { if (it !== container) it.removeView(web) }
         if (web.parent == null) container.addView(web, ViewGroup.LayoutParams(-1, -1))
-        web.onResume()
+        if (web is SessionWebView) {
+            if (foreground) web.resumeForForeground() else web.resumeIfPaused()
+        } else web.onResume()
         if (!loadRequested && !rendererGone && prefs.getBoolean("configured", false)) {
             loadRequested = true
             web.loadUrl(target)
@@ -444,18 +489,20 @@ class WebSession(private val app: FlightApp) {
         // Do not reload or interrupt a running chat; the active WebView may retain its session.
     }
 
-    // Read only on foreground return or user request. No periodic native evaluation
+    // Read on user request only. No periodic native evaluation
     // in the background: diagnostics must not disguise a stalled JS event loop.
     fun sample(done: () -> Unit = {}) {
         val web = webView
         if (web == null || !UrlRules.sameOrigin(web.url, target)) { done(); return }
+        val load = pageLoads
+        lastProbe = null
         var delivered = false
         fun finish() { if (!delivered) { delivered = true; done() } }
         val timeout = Runnable { finish() }
         handler.postDelayed(timeout, 2000)
         web.evaluateJavascript("(() => { const p=window.__sillyFlightProbeV1; return p ? {...p, now:Date.now(), visibility:document.visibilityState, alerts:window.__sillyFlightAlertsV1?.diagnostics || null, uiPerf:window.__sillyFlightUiPerfV1?.snapshot?.() || null} : null; })()") { value ->
             if (!delivered) {
-                try { if (value != null && value != "null") lastProbe = JSONObject(value) } catch (_: Exception) { }
+                try { if (web === webView && load == pageLoads && value != null && value != "null") lastProbe = JSONObject(value) } catch (_: Exception) { }
                 handler.removeCallbacks(timeout)
                 finish()
             }
@@ -485,6 +532,8 @@ class WebSession(private val app: FlightApp) {
         appendLine("Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
         appendLine("기기 ${Build.MANUFACTURER} ${Build.MODEL}")
         appendLine("WebView ${WebView.getCurrentWebViewPackage()?.versionName ?: "알 수 없음"}")
+        recordMemory(force = true)
+        appendLine("앱 힙 추이(경과 초, Java/네이티브 MiB · 별도 웹 렌더러 제외): ${memoryHistory.joinToString(", ")}")
         val power = app.getSystemService(PowerManager::class.java)
         appendLine("배터리 최적화 예외: ${power.isIgnoringBatteryOptimizations(app.packageName)} / 절전: ${power.isPowerSaveMode} / 기기 유휴: ${power.isDeviceIdleMode}")
         appendLine("유지 설정: ${keepAliveChoice.enabled} / 시작 대기: ${keepAliveChoice.starting}")

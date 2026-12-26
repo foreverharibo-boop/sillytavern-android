@@ -179,3 +179,14 @@ test('switching to a long restored history never hashes its message bodies',()=>
  h.ctx.chat=Array.from({length:1000},(_,i)=>({mes:'x'.repeat(10000)+i}));h.emit('changed');h.tick();
  assert.equal(work,0);h.emit('received',999,'normal');assert.equal(h.events().length,0);
 });
+
+test('completed translations stop polling the chat until there is another reply',()=>{
+ const h=harness();h.connect();
+ const id=h.add();h.translated(id);h.tick();
+ let reads=0;
+ h.window.SillyTavern.getContext=()=>{reads++;return h.ctx;};
+ for(let i=0;i<3600;i++)h.tick();
+ assert.equal(reads,0);
+ const next=h.add('next reply');h.translated(next);h.tick();
+ assert.deepEqual(h.events().map(x=>x.kind),['reply','translation','reply','translation']);
+});
