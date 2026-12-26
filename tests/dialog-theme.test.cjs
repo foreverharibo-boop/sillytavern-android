@@ -44,3 +44,29 @@ test('unchanged theme polling reuses the canvas and avoids repeated pixel readba
   assert.deepEqual(await page.evaluate(()=>[canvases,readbacks]),[1,3]);
  }finally{await page.close();}
 });
+
+test('theme reads yield during interaction without forcing style or pixel work',async()=>{
+ const page=await browser.newPage();
+ try{
+  await page.setContent('<body style="--SmartThemeBodyColor:#abcdef"></body>');
+  await page.evaluate(()=>{window.__sillyFlightKeyboardV1={interactionBusy:()=>true};window.styleReads=0;const read=window.getComputedStyle;window.getComputedStyle=(...a)=>{styleReads++;return read(...a);};});
+  assert.equal(await page.evaluate(code),null);assert.equal(await page.evaluate(()=>styleReads),0);
+  await page.evaluate(()=>window.__sillyFlightKeyboardV1.interactionBusy=()=>false);
+  assert.deepEqual((await page.evaluate(code)).foreground,[171,205,239,255]);
+ }finally{await page.close();}
+});
+
+test('app popup palette reuses unchanged color pixels and resumes after scrolling',async()=>{
+ const page=await browser.newPage();
+ try{
+  await page.setContent('<body style="--SmartThemeBlurTintColor:#123456;--SmartThemeBodyColor:#ffffff"></body>');
+  await page.evaluate(()=>{window.readbacks=0;const read=CanvasRenderingContext2D.prototype.getImageData;CanvasRenderingContext2D.prototype.getImageData=function(...a){readbacks++;return read.apply(this,a)};});
+  await page.evaluate(fs.readFileSync(__dirname+'/../app/src/main/assets/popup-palette.js','utf8'));
+  await page.evaluate(()=>{for(let i=0;i<100;i++)window.__sillyFlightPaletteV1.read()});
+  assert.equal(await page.evaluate(()=>readbacks),2);
+  await page.evaluate(()=>{window.__sillyFlightKeyboardV1={interactionBusy:()=>true};document.body.style.setProperty('--SmartThemeBlurTintColor','#ffffff');window.__sillyFlightPaletteV1.read()});
+  assert.equal(await page.evaluate(()=>readbacks),2);
+  await page.evaluate(()=>{window.__sillyFlightKeyboardV1.interactionBusy=()=>false;window.__sillyFlightPaletteV1.read()});
+  assert.equal(await page.evaluate(()=>readbacks),3);
+ }finally{await page.close();}
+});

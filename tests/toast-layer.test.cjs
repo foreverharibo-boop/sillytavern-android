@@ -144,3 +144,21 @@ test('discarded and overlapping menu trees are not recursively scanned once per 
   assert.equal(await hitToast(page),true);
  }finally{await context.close();}
 });
+
+test('ordinary menu and chat mutations do no subtree scanning when no toast is visible', async()=>{
+ const {context,page}=await fixture();
+ try {
+  const counts=await page.evaluate(async()=>{
+   let scans=0;const query=Element.prototype.querySelectorAll;
+   Element.prototype.querySelectorAll=function(s){if(s==='dialog, #toast-container')scans++;return query.call(this,s);};
+   for(let batch=0;batch<30;batch++){
+    const menu=document.createElement('section');menu.innerHTML='<div><span>row</span></div>'.repeat(100);
+    document.body.append(menu);await new Promise(resolve=>requestAnimationFrame(resolve));menu.remove();
+   }
+   return scans;
+  });
+  assert.equal(counts,0);
+  await open(page,'a');await page.evaluate(()=>notify());await settle(page);
+  assert.equal(await hitToast(page),true,'toast still works after idle mutations');
+ }finally{await context.close();}
+});

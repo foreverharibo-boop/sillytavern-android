@@ -58,6 +58,7 @@ class MainActivity : Activity() {
                 // IME visibility only changes layout. Phone Link / hardware keyboards
                 // can hide the soft keyboard while the same editor is still in use.
                 // Explicit Back, outside activation and leaving the app reset focus.
+                (session.webView as? SessionWebView)?.imeVisible = insets.isVisible(WindowInsets.Type.ime())
                 val bars = insets.getInsets(handledTypes)
                 view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
                 // The native container already avoids these areas. Forward zero values
@@ -457,6 +458,7 @@ class MainActivity : Activity() {
         val web = session.webView
         val load = session.pageLoads
         if (web == null || !UrlRules.sameOrigin(web.url, session.target)) { done(null); return }
+        if ((web as? SessionWebView)?.deferThemeRead == true) { done(null); return }
         web.evaluateJavascript(themeReadScript) { result ->
             if (web !== session.webView || load != session.pageLoads) { done(null); return@evaluateJavascript }
             val palette = try {
@@ -552,6 +554,9 @@ class MainActivity : Activity() {
                 .setView(ScrollView(this).apply { addView(text) })
                 .setPositiveButton("복사") { _, _ ->
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("SillyTavern 진단",report)); toast("진단 기록을 복사했습니다.")
+                }.setNeutralButton("15초 화면 측정") { _, _ ->
+                    session.measureUi()
+                    toast("15초 동안 메뉴와 스크롤을 사용한 뒤 진단 기록을 다시 열어 주세요.")
                 }.setNegativeButton("닫기",null).show().also { uiTheme.watch(it) }
         }
     }

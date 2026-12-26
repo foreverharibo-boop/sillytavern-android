@@ -1,5 +1,6 @@
 // Read only theme colors. Never change the page, its prompts, or its saved theme.
 (() => {
+  if (window.__sillyFlightKeyboardV1?.interactionBusy?.()) return null;
   const style = getComputedStyle(document.body || document.documentElement);
   // Native theme polling shares one canvas and caches each unchanged color.
   // Reading the CSS values still detects theme switches on the next poll.

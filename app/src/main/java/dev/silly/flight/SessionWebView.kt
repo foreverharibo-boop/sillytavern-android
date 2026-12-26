@@ -6,18 +6,38 @@ import android.webkit.WebView
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.KeyEvent
+import android.os.SystemClock
+import android.view.ViewConfiguration
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 
 /** Preserve one existing page. No reloads, API retries, hidden windows, or JS polling. */
-class SessionWebView(context: Context) : WebView(context) {
+open class SessionWebView(context: Context) : WebView(context) {
     var keyboardGuardReady = false
     private var touchRevision = 0
+    private val touchSlop by lazy { ViewConfiguration.get(context).scaledTouchSlop }
+    private var downX = 0f
+    private var downY = 0f
+    private var dragged = false
+    private var touching = false
+    private var lastTouchAt = -1000L
+    var imeVisible = true // Older Android versions retain the existing dismissal behavior.
+    val deferThemeRead: Boolean get() = touching || SystemClock.uptimeMillis() - lastTouchAt < 300
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) touchRevision++
+        lastTouchAt = SystemClock.uptimeMillis()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { touchRevision++; downX = event.x; downY = event.y; dragged = false; touching = true }
+            MotionEvent.ACTION_POINTER_DOWN -> dragged = true
+            MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                if (kotlin.math.abs(event.x - downX) > touchSlop || kotlin.math.abs(event.y - downY) > touchSlop) dragged = true
+            }
+            MotionEvent.ACTION_CANCEL -> { dragged = true; touchRevision++ }
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) touching = false
         val handled = super.dispatchTouchEvent(event)
-        if (event.actionMasked == MotionEvent.ACTION_UP && keyboardGuardReady) {
+        if (event.actionMasked == MotionEvent.ACTION_UP && keyboardGuardReady && imeVisible && !dragged &&
+            event.eventTime - event.downTime < ViewConfiguration.getLongPressTimeout()) {
             val revision = touchRevision
             // Let the page handle the tap first, including labels and popup controls.
             post {

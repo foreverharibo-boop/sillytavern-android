@@ -453,13 +453,20 @@ class WebSession(private val app: FlightApp) {
         fun finish() { if (!delivered) { delivered = true; done() } }
         val timeout = Runnable { finish() }
         handler.postDelayed(timeout, 2000)
-        web.evaluateJavascript("(() => { const p=window.__sillyFlightProbeV1; return p ? {...p, now:Date.now(), visibility:document.visibilityState, alerts:window.__sillyFlightAlertsV1?.diagnostics || null} : null; })()") { value ->
+        web.evaluateJavascript("(() => { const p=window.__sillyFlightProbeV1; return p ? {...p, now:Date.now(), visibility:document.visibilityState, alerts:window.__sillyFlightAlertsV1?.diagnostics || null, uiPerf:window.__sillyFlightUiPerfV1?.snapshot?.() || null} : null; })()") { value ->
             if (!delivered) {
                 try { if (value != null && value != "null") lastProbe = JSONObject(value) } catch (_: Exception) { }
                 handler.removeCallbacks(timeout)
                 finish()
             }
         }
+    }
+
+    fun measureUi() {
+        val web = webView ?: return
+        if (!foreground || !UrlRules.sameOrigin(web.url, target)) return
+        val script = app.assets.open("ui-performance.js").bufferedReader().use { it.readText() }
+        web.evaluateJavascript(script + "\nwindow.__sillyFlightUiPerfV1.start()", null)
     }
 
     fun startProbeWindow() {
@@ -483,6 +490,7 @@ class WebSession(private val app: FlightApp) {
         appendLine("유지 설정: ${keepAliveChoice.enabled} / 시작 대기: ${keepAliveChoice.starting}")
         appendLine("유지 모드: $active / 앱 표시: $foreground / 페이지 로드: $pageLoads")
         (webView as? SessionWebView)?.let {
+            appendLine("하드웨어 가속: ${it.isHardwareAccelerated} / 화면 주사율: ${it.display?.refreshRate ?: 0f} Hz")
             appendLine("전면 그리기 요청: ${it.foregroundDrawRequests} / 렌더 준비 콜백: ${it.visualReadyCallbacks}")
             appendLine("웹뷰 창 실제: ${it.actualWindowVisibility} / 엔진 전달: ${it.reportedWindowVisibility} / 활성 처리: ${it.keepRunning}")
         }
@@ -493,6 +501,15 @@ class WebSession(private val app: FlightApp) {
         appendLine("타이머 기록은 번역 성공 또는 저장 완료의 증거가 아닙니다.")
         val p = lastProbe
         if (p != null) {
+            p.optJSONObject("uiPerf")?.let { perf ->
+                appendLine("화면 성능 측정: ${if (perf.optBoolean("running")) "측정 중" else "완료"} / ${perf.optDouble("elapsedMs")} ms")
+                appendLine("프레임 간격 p95: ${perf.opt("frameGapP95Ms")} ms / 최대: ${perf.opt("maxFrameGapMs")} ms")
+                appendLine("긴 작업: ${perf.optInt("longTasks")}회 / ${perf.optDouble("longTaskMs")} ms")
+                appendLine("긴 프레임: ${perf.optInt("longFrames")}회 / 차단 ${perf.optDouble("blockingMs")} ms")
+                appendLine("지원 측정: ${perf.optJSONArray("supported")}")
+                appendLine("느린 프레임에 기록된 코드: ${perf.optJSONArray("sources")}")
+                appendLine("이 수치는 전체 CPU/GPU 시간이나 특정 코드가 유일한 원인이라는 뜻은 아닙니다.")
+            }
             appendLine("페이지 ID: ${p.optString("pageId")}")
             appendLine("페이지 알림 관찰: ${p.optJSONObject("alerts") ?: "연결 전"}")
             appendLine("타이머 횟수: ${p.optLong("ticks")}")

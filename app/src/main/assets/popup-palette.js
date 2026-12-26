@@ -10,21 +10,28 @@
     .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
   const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + .05) / (Math.min(luminance(a), luminance(b)) + .05);
   const css = a => `rgb(${a.join(', ')})`;
+  const colors = new Map();
+  let lastPalette = null;
   function read() {
+    if (lastPalette && window.__sillyFlightKeyboardV1?.interactionBusy?.()) return lastPalette;
     const style = getComputedStyle(document.body || document.documentElement);
     function color(name) {
       const value = style.getPropertyValue(name).trim();
+      const key = value + ':' + style.colorScheme + ':' + matchMedia('(prefers-color-scheme: dark)').matches;
+      if (colors.get(name)?.key === key) return colors.get(name).result;
       if (!ctx || !value || !CSS.supports('color', value)) return null;
       ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = value; ctx.fillRect(0, 0, 1, 1);
       const rgba = Array.from(ctx.getImageData(0, 0, 1, 1).data);
-      return rgba[3] > 0 ? rgba.slice(0, 3) : null;
+      const result = rgba[3] > 0 ? rgba.slice(0, 3) : null;
+      colors.set(name, {key, result});
+      return result;
     }
     const bg = color('--SmartThemeBlurTintColor') || [248, 248, 246];
     const requested = color('--SmartThemeBodyColor');
     const fallback = [[32, 34, 36], [250, 250, 248]].find(c => contrast(bg, c) >= 4.5) || [0, 0, 0];
     const fg = requested && contrast(bg, requested) >= 4.5 ? requested : fallback;
     const muted = mix(bg, fg, .74), field = mix(bg, fg, .035), selected = mix(bg, fg, .09);
-    return {
+    return lastPalette = {
       surface: css(bg), ink: css(fg), muted: css(contrast(bg, muted) >= 4.5 ? muted : fg),
       soft: css(contrast(field, fg) >= 4.5 ? field : bg), line: css(mix(bg, fg, .18)),
       selected: css(contrast(selected, fg) >= 4.5 ? selected : bg), accent: css(fg),

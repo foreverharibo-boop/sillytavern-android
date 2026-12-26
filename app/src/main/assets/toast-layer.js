@@ -70,7 +70,28 @@
       sync(promotion);
     });
   }
+  let hadLiveToasts = false;
   const observer = new MutationObserver(records => {
+    const currentContainer = document.getElementById('toast-container');
+    const hasLiveToasts = !!(currentContainer?.childElementCount ||
+      (!previousContainer?.isConnected && previousContainer?.parentElement && previousContainer.childElementCount));
+    // Track modal opening order from exact attribute targets, but do no subtree
+    // search for ordinary chat/menu mutations when there are no notifications.
+    if (!hasLiveToasts) {
+      for (const record of records) if (record.type === 'attributes' && record.target.tagName === 'DIALOG') {
+        dialogs.delete(record.target); remember(record.target);
+      }
+      if (hadLiveToasts) scheduleSync(false);
+      hadLiveToasts = false;
+      return;
+    }
+    if (!hadLiveToasts) {
+      document.querySelectorAll('dialog[open]').forEach(dialog => { if (!dialogs.has(dialog)) remember(dialog); });
+      const focused = document.activeElement?.closest('dialog:modal');
+      if (focused) { dialogs.delete(focused); remember(focused); }
+      scheduleSync(true);
+    }
+    hadLiveToasts = true;
     let changed = false, promote = false;
     const added = new Set();
     for (const record of records) {

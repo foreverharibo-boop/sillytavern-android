@@ -4,6 +4,10 @@
   if (window !== window.top || window.__sillyFlightKeyboardV1) return;
   const originalFocus = HTMLElement.prototype.focus;
   let allowed = null;
+  let busyUntil = 0;
+  const markBusy = () => { busyUntil = performance.now() + 200; };
+  for (const type of ['scroll', 'pointermove', 'input'])
+    document.addEventListener(type, markBusy, {capture:true, passive:true});
   let dismissRequested = false;
   function editor(node) {
     if (!(node instanceof Element)) return null;
@@ -38,7 +42,12 @@
     dismissRequested = false;
     allowed = next;
   }
-  document.addEventListener('pointerdown', activate, true);
+  document.addEventListener('pointerdown', event => {
+    markBusy();
+    // A drag may start outside the editor. Do not blur/reflow the page before
+    // the browser knows whether this is a click or a scrolling gesture.
+    if (target(event)) activate(event);
+  }, true);
   // Also covers accessibility click activation and browser label activation.
   document.addEventListener('click', activate, true);
   document.addEventListener('focusin', event => {
@@ -71,6 +80,7 @@
   window.addEventListener('blur', reset);
   window.__sillyFlightKeyboardV1 = {
     reset,
+    interactionBusy: () => performance.now() < busyUntil,
     // Native WebView must also dismiss the IME; DOM blur alone is not enough.
     shouldDismissKeyboard: () => dismissRequested && !editor(document.activeElement),
   };

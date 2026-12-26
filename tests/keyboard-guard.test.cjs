@@ -87,3 +87,15 @@ test('mouse-selected editor accepts consecutive typing when the keyboard area di
   assert.equal(await page.locator('#reply').inputValue(), 'abc 한글 입력');
   await context.close();
 });
+
+test('starting a drag outside the editor does not immediately request keyboard dismissal',async()=>{
+ const {context,page}=await fixture();
+ try{
+  await page.locator('#reply').click();await page.keyboard.insertText('그대로 유지');
+  await page.mouse.move(600,300);await page.mouse.down();
+  assert.equal(await dismissRequested(page),false);
+  await page.mouse.move(600,500,{steps:5});
+  assert.equal(await dismissRequested(page),false);
+  assert.equal(await page.locator('#reply').inputValue(),'그대로 유지');
+ }finally{await context.close();}
+});
